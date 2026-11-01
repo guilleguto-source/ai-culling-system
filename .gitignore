@@ -29,9 +29,20 @@ backend/models/vector_store/
 
 # Salidas de experimentos (regenerables, pesadas)
 backend/scripts/out/
+backend/scripts/*.json
+
+# Privacidad e higiene de repositorio (Fase 1)
+*.local.json
+sessions.local.json
+docs/audit_mattes/
+.agents/audits/
+.agents/research/
+cull_lab/experiments/*.json
+*.vbs
 
 # Proyecto nativo en Rust (subproyecto independiente)
 gutoflow-rust/
+backend/rust_core/target/
 
 # Scripts temporales
 scratch/

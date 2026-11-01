@@ -324,7 +324,7 @@ export default function GridView({ results, selectedPaths = new Set(), onSelectP
               totalCount={visibles.length}
             overscan={200}
             components={{
-              List: forwardRef(({ style, children, ...props }, ref) => {
+              List: forwardRef<HTMLDivElement, any>(({ style, children, ...props }: any, ref) => {
                 const minW = density === 'compact' ? '120px' : density === 'normal' ? '180px' : '280px';
                 const gap = density === 'compact' ? 'var(--space-2)' : 'var(--space-3)';
                 return (

@@ -65,7 +65,7 @@ export const SleepCountdownModal: React.FC<SleepCountdownModalProps> = ({ isOpen
     maxWidth: '420px',
     textAlign: 'center',
     display: 'flex',
-    flexDirection: 'col',
+    flexDirection: 'column',
     gap: '24px'
   };
 

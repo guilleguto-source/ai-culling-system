@@ -472,7 +472,7 @@ export const MetadataPanel: React.FC<MetadataPanelProps> = ({
               }}
               style={selectStyle}
             >
-              {Object.entries(taxonomy).map(([key, item]) => (
+              {Object.entries(taxonomy).map(([key, item]: [string, any]) => (
                 <option key={key} value={key}>{item.label}</option>
               ))}
             </select>

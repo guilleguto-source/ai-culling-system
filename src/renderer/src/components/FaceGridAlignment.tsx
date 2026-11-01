@@ -35,7 +35,7 @@ export default function FaceGridAlignment({ clusterId, selectedPhotoPath, onSele
       setLoading(true);
       try {
         const data = await apiClient.getBurstFaceCrops(clusterId);
-        if (active) setPeople(data.people || []);
+        if (active) setPeople((data.people as any) || []);
       } catch (err) {
         console.error('Error fetching face crops:', err);
       } finally {

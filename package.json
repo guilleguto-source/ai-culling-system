@@ -14,6 +14,7 @@
     "dist": "npm run build:all",
     "dist:win": "npm run build:all -- --win",
     "test:backend": "pytest backend/tests",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.web.json --noEmit",
     "verify:build": "python scripts/verify_build.py"
   },
   "dependencies": {
@@ -21,6 +22,8 @@
     "tree-kill": "^1.2.2"
   },
   "devDependencies": {
+    "@types/react": "^18.3.31",
+    "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^4.3.0",
     "concurrently": "^8.2.2",
     "electron": "^30.0.0",

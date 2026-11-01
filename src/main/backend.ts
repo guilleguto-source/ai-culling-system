@@ -1,6 +1,7 @@
 import { spawn, ChildProcess } from 'child_process';
 import path from 'path';
 import fs from 'fs';
+import net from 'net';
 import crypto from 'crypto';
 import { app, ipcMain, BrowserWindow, dialog } from 'electron';
 import http from 'http';
@@ -9,8 +10,21 @@ import kill from 'tree-kill';
 export const BACKEND_TOKEN: string = crypto.randomUUID();
 let pyProcess: ChildProcess | null = null;
 let healthInterval: NodeJS.Timeout | null = null;
-const BACKEND_PORT = 8000;
-const BACKEND_URL = `http://127.0.0.1:${BACKEND_PORT}`;
+let BACKEND_PORT = 8000;
+let BACKEND_URL = `http://127.0.0.1:${BACKEND_PORT}`;
+
+export function getAvailablePort(startingPort: number = 8000): Promise<number> {
+  return new Promise((resolve) => {
+    const server = net.createServer();
+    server.listen(startingPort, '127.0.0.1', () => {
+      const { port } = server.address() as net.AddressInfo;
+      server.close(() => resolve(port));
+    });
+    server.on('error', () => {
+      getAvailablePort(startingPort + 1).then(resolve);
+    });
+  });
+}
 let backendStatus: 'starting' | 'running' | 'stopped' | 'error' = 'stopped';
 
 function broadcast(channel: string, ...args: any[]) {
@@ -27,9 +41,11 @@ export function setBackendStatus(status: 'starting' | 'running' | 'stopped' | 'e
   broadcast('backend:status-change', status);
 }
 
-export function startBackend() {
+export async function startBackend() {
   const isDev = !app.isPackaged;
   setBackendStatus('starting');
+  BACKEND_PORT = await getAvailablePort(8000);
+  BACKEND_URL = `http://127.0.0.1:${BACKEND_PORT}`;
 
   if (isDev) {
     // En dev se usa el venv AISLADO de backend/, no la `python` del PATH: con

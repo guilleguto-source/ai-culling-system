@@ -12,9 +12,8 @@ interface DuelViewProps {
 }
 
 export default function DuelView({ results, onBackToGrid }: DuelViewProps) {
-  if (!results || results.length === 0) return null;
-
   const clusters = useMemo(() => {
+    if (!results || results.length === 0) return [];
     const map = new Map<number, any[]>();
     for (const img of results) {
       if (!map.has(img.cluster_id)) {
@@ -30,7 +29,7 @@ export default function DuelView({ results, onBackToGrid }: DuelViewProps) {
   const [, setIsLearning] = useState(false);
   const [showViewerModal, setShowViewerModal] = useState<any>(null);
 
-  if (clusters.length === 0) {
+  if (!results || results.length === 0 || clusters.length === 0) {
     return (
       <div className="flex-center" style={{ height: '100%', color: 'var(--text-muted)' }}>
         No se detectaron ráfagas para comparar en esta sesión.

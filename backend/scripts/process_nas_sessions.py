@@ -46,12 +46,19 @@ from services.rust_bridge import get_burst_id
 from services.thumbnail_store import save_thumbnail_to_disk
 from services.decision import photos_for_group_coverage
 
-SESSIONS = {
-    "giler": Path(r"\\MYCLOUDEX2ULTRA\Public\Guto Gutierrez\2026\2026-09-26\Giler"),
-    "dayana": Path(r"\\MYCLOUDEX2ULTRA\Public\Guto Gutierrez\2026\2026-10-03\Dayana"),
-    "gioconda": Path(r"\\MYCLOUDEX2ULTRA\Public\Guto Gutierrez\2026\2026-10-03\Gioconda"),
-    "luciana": Path(r"\\MYCLOUDEX2ULTRA\Public\Guto Gutierrez\2026\2026-09-26\Luciana"),
-}
+def _load_sessions() -> dict[str, Path]:
+    cfg = Path("sessions.local.json")
+    if not cfg.exists():
+        cfg = Path(__file__).resolve().parent.parent.parent / "sessions.local.json"
+    if cfg.exists():
+        try:
+            data = json.loads(cfg.read_text(encoding="utf-8"))
+            return {k: Path(v) for k, v in data.items()}
+        except Exception:
+            pass
+    return {}
+
+SESSIONS = _load_sessions()
 
 CACHE_DIR = get_models_dir() / "cache" / "mattes"
 CACHE_DIR.mkdir(parents=True, exist_ok=True)

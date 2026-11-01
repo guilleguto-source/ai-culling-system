@@ -427,7 +427,7 @@ export default function MainContent({
             />
           )}
           {viewMode === 'duel' && <DuelView results={displayResults} />}
-          {viewMode === 'calib' && <StyleProfileView directory={directory} />}
+          
         </div>
 
         {/* Modal de Revelado Avanzado y Retoque */}

@@ -1,13 +1,15 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 
+export type ToastType = 'success' | 'error' | 'info' | 'warning';
+
 export interface ToastItem {
   id: string;
-  type: 'success' | 'error' | 'info';
+  type: ToastType;
   message: string;
 }
 
 interface ToastContextValue {
-  showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
+  showToast: (message: string, type?: ToastType) => void;
 }
 
 const ToastContext = createContext<ToastContextValue>({
@@ -19,7 +21,7 @@ export const useToast = () => useContext(ToastContext);
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
-  const showToast = useCallback((message: string, type: 'success' | 'error' | 'info' = 'info') => {
+  const showToast = useCallback((message: string, type: ToastType = 'info') => {
     const id = Math.random().toString(36).substring(2, 9);
     setToasts((prev) => [...prev, { id, type, message }]);
 
@@ -32,7 +34,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
-  const getBorderColor = (type: 'success' | 'error' | 'info') => {
+  const getBorderColor = (type: ToastType) => {
     switch (type) {
       case 'success': return 'var(--accent-emerald)';
       case 'error': return 'var(--status-blurry-text)';
@@ -40,7 +42,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const getIcon = (type: 'success' | 'error' | 'info') => {
+  const getIcon = (type: ToastType) => {
     switch (type) {
       case 'success': return '✓';
       case 'error': return '✕';

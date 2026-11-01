@@ -4,6 +4,7 @@
  */
 
 import {
+  PresetItem,
   HardwareInfo,
   HardwareProfile,
   CullingEstimate,
@@ -20,7 +21,20 @@ import {
   VIPSubject
 } from '../types/api';
 
-export const BACKEND_URL = 'http://127.0.0.1:8000';
+export let BACKEND_URL = 'http://127.0.0.1:8000';
+
+if (typeof window !== 'undefined' && (window as any).api?.getBackendStatus) {
+  (window as any).api.getBackendStatus().then((res: any) => {
+    if (res?.url) BACKEND_URL = res.url;
+  }).catch(() => {});
+  if ((window as any).api?.onBackendStatusChange) {
+    (window as any).api.onBackendStatusChange(() => {
+      (window as any).api.getBackendStatus().then((res: any) => {
+        if (res?.url) BACKEND_URL = res.url;
+      }).catch(() => {});
+    });
+  }
+}
 
 let cachedApiToken: string = '';
 

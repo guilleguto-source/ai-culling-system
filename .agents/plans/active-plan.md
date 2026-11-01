@@ -20,13 +20,15 @@
 
 ---
 
-### Fase 1: Privacidad del Repo y Confianza del Binario (Semana 1)
-- [ ] **P-1 (Higiene y Purga de Privacidad):**
-  - Añadir a `.gitignore`: `docs/audit_mattes/`, `.agents/audits/`, `cull_lab/experiments/*.json`, `backend/scripts/comparison_results.json`.
-  - Crear backup local antes de ejecutar `git filter-repo` para purgar del historial fotos de clientes y rutas NAS.
-- [ ] **Modelo Verificado:** Anclar hashes SHA-256 en catálogo `backend/services/model_downloader.py`.
-- [ ] **Puerto Dinámico en Electron:** Asignación de puerto efímero libre antes del spawn de FastAPI en `src/main/backend.ts`.
-- [ ] **Typecheck en Build:** Añadir script `typecheck: "tsc --noEmit"` para renderer en `package.json`.
+### Fase 1: Privacidad del Repo y Confianza del Binario (Semana 1) [COMPLETADA]
+- [x] **P-1 (Higiene y Desvinculación de Privacidad):**
+  - Actualizado `.gitignore` para ignorar: `docs/audit_mattes/`, `.agents/audits/`, `.agents/research/`, `cull_lab/experiments/*.json`, `backend/scripts/*.json`, `*.local.json`, `*.vbs`.
+  - Desvinculadas del índice Git todas las fotos de clientes reales, biometría y rutas UNC del NAS.
+  - Creado `sessions.example.json` y migrado `backend/scripts/process_nas_sessions.py` a leer configuración desacoplada `sessions.local.json`.
+  - Backup de seguridad de `.git` generado en `..\ai-culling-system-git-backup`.
+- [x] **Modelo Verificado (S-3):** Anclados hashes SHA-256 verificados en catálogo `backend/services/model_downloader.py`.
+- [x] **Puerto Dinámico en Electron (6.4):** Implementado `getAvailablePort(8000)` en `src/main/backend.ts` con propagación y sincronización de `BACKEND_URL` en `client.ts`.
+- [x] **Typecheck en Build (5.2):** Creado `tsconfig.web.json`, instalados `@types/react` / `@types/react-dom`, añadido script `npm run typecheck` en `package.json` y resueltos todos los errores de tipado y hooks (5.5 en `DuelView.tsx`).
 
 ---
 

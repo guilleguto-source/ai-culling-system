@@ -1,7 +1,7 @@
 import React from 'react';
 
 export interface BadgeProps {
-  variant?: 'pick' | 'reject' | 'ai' | 'info' | 'default';
+  variant?: 'pick' | 'reject' | 'ai' | 'info' | 'default' | 'warning';
   children?: React.ReactNode;
   icon?: React.ReactNode;
   className?: string;

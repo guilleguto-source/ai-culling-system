@@ -124,7 +124,7 @@ export const PreCullingModal: React.FC<PreCullingModalProps> = ({
           const newQueue = [...queue, selected];
           setQueue(newQueue);
           // New folder gets the next available event number
-          const maxEvent = Math.max(0, ...Object.values(folderEventMap));
+          const maxEvent = Math.max(0, ...(Object.values(folderEventMap) as number[]));
           const newEvNum = maxEvent + 1;
           setFolderEventMap(prev => ({ ...prev, [selected]: newEvNum }));
         }
@@ -521,7 +521,7 @@ export const PreCullingModal: React.FC<PreCullingModalProps> = ({
                  {/* Color palette per event number */}
                  {(() => {
                    const EVENT_COLORS = ['#F59E0B','#3B82F6','#10B981','#8B5CF6','#EF4444','#F97316'];
-                   const maxEvent = Math.max(1, ...Object.values(folderEventMap));
+                   const maxEvent = Math.max(1, ...(Object.values(folderEventMap) as number[]));
                    const eventNums = Array.from({ length: maxEvent + 1 }, (_, i) => i + 1);
                    return queue.map((p) => {
                      const evNum = folderEventMap[p] ?? 1;
@@ -585,7 +585,7 @@ export const PreCullingModal: React.FC<PreCullingModalProps> = ({
               {/* Per-event type config — only when multiple distinct event numbers exist */}
               {(() => {
                 const EVENT_COLORS = ['#F59E0B','#3B82F6','#10B981','#8B5CF6','#EF4444','#F97316'];
-                const distinctEvents = [...new Set(Object.values(folderEventMap))].sort((a, b) => a - b);
+                const distinctEvents = [...new Set(Object.values(folderEventMap) as number[])].sort((a, b) => a - b);
                 if (distinctEvents.length <= 1) return null;
                 return (
                   <div style={{ marginTop: '16px', marginBottom: '16px' }}>
@@ -593,7 +593,7 @@ export const PreCullingModal: React.FC<PreCullingModalProps> = ({
                       Tipo de evento por grupo
                     </label>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      {distinctEvents.map(evNum => {
+                      {distinctEvents.map((evNum: number) => {
                         const color = EVENT_COLORS[(evNum - 1) % EVENT_COLORS.length];
                         const currentType = eventTypeMap[evNum] ?? eventType;
                         const folderCount = queue.filter(p => (folderEventMap[p] ?? 1) === evNum).length;
@@ -610,7 +610,7 @@ export const PreCullingModal: React.FC<PreCullingModalProps> = ({
                             </span>
                             <select
                               value={currentType}
-                              onChange={e => setEventTypeMap(prev => ({ ...prev, [evNum]: e.target.value }))}
+                              onChange={e => setEventTypeMap(prev => ({ ...prev, [String(evNum)]: e.target.value }))}
                               style={{
                                 flex: 1, background: 'var(--color-surface-elevated)', border: '1px solid var(--border-default)',
                                 color: 'var(--text-primary)', borderRadius: '4px', padding: '4px 8px',
