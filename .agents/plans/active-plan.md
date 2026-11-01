@@ -45,7 +45,7 @@
 
 ---
 
-### Fase 3: Integración del Motor Rust y CI (Trimestre)
-- [ ] Conectar `phash_from_bytes_py` real en `rust_bridge.py` o alinear bindings PyO3.
-- [ ] Corregir selector `det_model` en `face_engine_adapter.py`.
-- [ ] Workflow GitHub Actions (`pytest`, `tsc --noEmit`, `cargo check`).
+### Fase 3: Integración del Motor Rust y CI (Trimestre) [COMPLETADA]
+- [x] Conectar `phash_from_bytes_py` real en `rust_bridge.py` con fallback automático a PIL/imagehash y simplificado en `ingester.py`.
+- [x] Corregir selector `det_model` en `face_engine_adapter.py` para instanciar `SCRFD(model_name=weight, confidence_threshold=...)` usando `SCRFD_500M_KPS` vs `SCRFD_10G_KPS` según configuración, resolviendo la cascada de 2 pasos.
+- [ ] Workflow GitHub Actions (`pytest`, `tsc --noEmit`, `cargo check`) cuando se habilite CI remoto.

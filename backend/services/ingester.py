@@ -202,13 +202,12 @@ def _compute_phash(arr: np.ndarray) -> str:
     try:
         from services.rust_bridge import RUST_AVAILABLE
         if RUST_AVAILABLE:
-            from services.rust_bridge import phash_from_bytes_py  # type: ignore[attr-defined]
-            import rust_core as _rc  # type: ignore[import]
+            from services.rust_bridge import phash_from_bytes_py
             buf = io.BytesIO()
             img = Image.fromarray(arr)
             img.thumbnail(THUMB_UI_SIZE, Image.BILINEAR)
             img.save(buf, format="JPEG", quality=85)
-            h = _rc.phash_from_bytes_py(buf.getvalue())
+            h = phash_from_bytes_py(buf.getvalue())
             return format(h, "016x")
     except Exception:
         pass

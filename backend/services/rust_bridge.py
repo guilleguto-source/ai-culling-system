@@ -75,6 +75,24 @@ def _extract_thumb_python(path: str) -> bytes | None:
 # 2. pHash masivo paralelo
 # ---------------------------------------------------------------------------
 
+def phash_from_bytes_py(data: bytes) -> int:
+    """Calcula pHash de 64 bits a partir de bytes crudos (Rust o Python fallback) (5.4)."""
+    if RUST_AVAILABLE and _rc is not None:
+        try:
+            return _rc.phash_from_bytes_py(data)
+        except Exception as e:
+            logger.debug(f"rust_core.phash_from_bytes_py falló: {e}")
+    try:
+        import io
+        import imagehash
+        from PIL import Image
+        img = Image.open(io.BytesIO(data))
+        return int(str(imagehash.phash(img)), 16)
+    except Exception as e:
+        logger.debug(f"fallback phash_from_bytes_py falló: {e}")
+        return 0
+
+
 def compute_phash_batch(paths: list[str]) -> dict[str, int]:
     """
     Calcula pHash de 64 bits para un lote de rutas.

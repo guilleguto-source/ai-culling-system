@@ -44,9 +44,16 @@ class FaceEngineAdapter:
                 os.environ["UNIFACE_MODELS_DIR"] = str(models_dir)
 
             from uniface import FaceAnalyzer
-            self._analyzer = FaceAnalyzer(
-                conf_threshold=self.conf_threshold
-            )
+            from uniface.detection import SCRFD
+            from uniface.constants import SCRFDWeights
+
+            if "500m" in str(self.det_model).lower():
+                weight = SCRFDWeights.SCRFD_500M_KPS
+            else:
+                weight = SCRFDWeights.SCRFD_10G_KPS
+
+            detector = SCRFD(model_name=weight, confidence_threshold=self.conf_threshold)
+            self._analyzer = FaceAnalyzer(detector=detector)
             logger.info(f"FaceEngineAdapter inicializado con detector {self.detector}/{self.det_model}")
         except Exception as e:
             logger.error(f"Error cargando motor facial UniFace: {e}")
