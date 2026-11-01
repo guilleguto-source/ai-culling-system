@@ -164,8 +164,8 @@ La visión arquitectónica en marcha contempla la **integración nativa con moto
 
 ```bash
 # 1. Clonar repositorio
-git clone https://github.com/tu-usuario/GUTOFLOW.git
-cd GUTOFLOW
+git clone https://github.com/guilleguto-source/ai-culling-system.git
+cd ai-culling-system
 
 # 2. Instalar dependencias del Frontend
 npm install

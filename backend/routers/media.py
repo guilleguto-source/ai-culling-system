@@ -510,14 +510,32 @@ def clear_cache(request: ClearCacheRequest):
     from services.app_paths import get_analysis_dir
     from services.analysis_store import _get_db_path
 
+    import re
     if request.db_hash:
+        if not re.fullmatch(r"^[a-fA-F0-9]{16,64}$", request.db_hash):
+            raise HTTPException(status_code=400, detail="Hash de base de datos inválido")
         db_path = get_analysis_dir() / f"{request.db_hash}.db"
         proj_cache_dir = CACHE_ROOT / request.db_hash
     else:
         db_path = _get_db_path(request.directory)
         dir_hash = db_path.stem
         proj_cache_dir = CACHE_ROOT / dir_hash
-    
+
+    # S-2: Verificación anti path-traversal
+    try:
+        resolved_cache = proj_cache_dir.resolve()
+        resolved_cache_root = CACHE_ROOT.resolve()
+        resolved_db = db_path.resolve()
+        resolved_analysis_dir = get_analysis_dir().resolve()
+        if not str(resolved_cache).startswith(str(resolved_cache_root)):
+            raise HTTPException(status_code=400, detail="Ruta de caché fuera de los límites permitidos")
+        if not str(resolved_db).startswith(str(resolved_analysis_dir)):
+            raise HTTPException(status_code=400, detail="Ruta de DB fuera de los límites permitidos")
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Error validando rutas de caché: {e}")
+
     clear_project_cache(request.directory)
     if proj_cache_dir.exists():
         shutil.rmtree(proj_cache_dir, ignore_errors=True)

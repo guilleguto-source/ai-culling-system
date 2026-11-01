@@ -397,14 +397,18 @@ def apply_decision_logic(
 
             f_bboxes = analyses[idx].face_bboxes if idx < len(analyses) else []
             f_regions = []
+            img_w = float(getattr(record, "width", 0) or 0)
+            img_h = float(getattr(record, "height", 0) or 0)
+            if img_w <= 0 or img_h <= 0:
+                img_w, img_h = 4000.0, 3000.0
             for b in f_bboxes:
                 if len(b) >= 4:
                     bx, by, bw, bh = b[:4]
                     f_regions.append({
-                        "x": (bx + bw / 2.0) / 4000.0,
-                        "y": (by + bh / 2.0) / 3000.0,
-                        "w": float(bw) / 4000.0,
-                        "h": float(bh) / 3000.0,
+                        "x": (bx + bw / 2.0) / img_w,
+                        "y": (by + bh / 2.0) / img_h,
+                        "w": float(bw) / img_w,
+                        "h": float(bh) / img_h,
                     })
 
             photo_reasons = build_reasons(
@@ -456,7 +460,7 @@ def apply_decision_logic(
                 "identity_ids": sorted(identities_map.get(idx, [])) if identities_map else [],
                 "face_bboxes": f_bboxes,
                 "face_regions": f_regions,
-                "image_dims": (4000, 3000),
+                "image_dims": (int(img_w), int(img_h)),
                 "error": record.error,
                 "chapter_id": chapter_map.get(idx, "capitulo_0") if chapter_map else "capitulo_0",
             })

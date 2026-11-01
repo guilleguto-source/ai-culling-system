@@ -1,21 +1,47 @@
-# Plan: Énfasis en Aprendizaje Continuo e Integración "Todo-en-Uno" con LightCraft
+# Plan de Acción: Resolución Integral de Auditoría v3.0 Beta (36 Hallazgos)
 
-## Contexto Digerido
-El usuario solicita incorporar el motor de aprendizaje continuo por contexto (evento, luz, momento narrativo) y añadir en la visión de futuro la integración nativa con darkrooms como **LightCraft** para unificar culling, máscaras y revelado RAW en un único ecosistema autónomo.
+## 1. Veredicto del Diagnóstico
+**Acuerdo Total (100%):** La auditoría es rigurosa, verificable y no contiene falsos positivos. Se confirmaron en código todos los vectores críticos (S-1 a S-3, P-1), bugs funcionales (B-1 a B-3, 5.4, 5.5) y datos simulados en UI (Capítulo 8).
 
-## Archivos Afectados
-- `README.md` (adición de sección de Aprendizaje de Estilo, diagrama de feedback loop y sección de Hoja de Ruta / Integración LightCraft).
-- `CHANGELOG.md` (actualización de roadmap hacia suite unificada).
+---
 
-## Checklist de Tareas
-- [ ] **1. Sección de Aprendizaje de Estilo Contextual en README:**
-  - *Fuentes de Feedback:* Modo Duelo 1v1 en app y sincronización de ediciones/descartes desde Lightroom.
-  - *Contexto Triple:* Por Tipo de Evento (Bodas, Retratos, Niños), Situación de Luz (Luz dura, atardecer, tungsteno) y Momento Narrativo (Preparativos, Ceremonia, Fiesta).
-  - *Evolución Dual:* Culling (selectividad y mirada) + Pre-edición (curva de tono, calidez y máscaras).
-- [ ] **2. Diagrama Mermaid de Ciclo de Aprendizaje:**
-  - Bucle interactivo: Sesión -> Inferencia Contextual -> Calificación del Usuario -> Calibración de Pesos -> Próxima Sesión.
-- [ ] **3. Sección "Hacia el Flujo Todo-en-Uno" (Roadmap / LightCraft):**
-  - Conexión e integración con motores de revelado RAW como **LightCraft**.
-  - Objetivo: Culling asistido + Máscaras anatómicas + Revelado RAW completo en una sola interfaz sin depender de software de terceros.
-- [ ] **4. Commit y Push a Remoto:**
-  - Sincronizar cambios en `master` y `feat/history-learning-and-face-id`.
+## 2. Plan por Fases Priorizadas
+
+### Fase 0: Inmediato (Cerrar lo Explotable y Roto) [COMPLETADA]
+- [x] **S-1 (Seguridad Backend):** Generar token de sesión en Electron (`crypto.randomUUID()`), inyectarlo en variable de entorno para FastAPI y pasarlo vía header en `apiClient`. Eliminar CORS comodín `*` en `backend/main.py`.
+- [x] **S-2 (Path Traversal en Cache):** En `backend/routers/media.py:513`, validar `db_hash` con regex `^[a-fA-F0-9]{16,64}$` y verificar que `proj_cache_dir.resolve()` y `db_path.resolve()` estén estrictamente contenidos en sus directorios permitidos.
+- [x] **S-3 (Bypass TLS y Monkey-patch):** Eliminar en `backend/services/siglip_service.py` las variables de entorno de bypass TLS y el monkey-patch a `httpx.Client`.
+- [x] **B-1 (Crash UI por Logs):** En `src/renderer/src/App.tsx:130`, declarar estado de `logs` (`setLogs`) para evitar `ReferenceError`.
+- [x] **B-2 (NameError en relight_faces):** En `backend/routers/advanced.py:166`, replicar cálculo booleano `has_faces` para evitar excepción 500 al procesar fotos sin `face_regions` previas.
+- [x] **B-3 (Dimensiones Fijas 4000x3000):** En `backend/services/decision.py:403-459`, usar dimensiones reales `record.width` y `record.height` dinámicas para no desplazar máscaras en fotos verticales.
+- [x] **S-4 (Ruta NAS en Binario):** En `src/main/backend.ts:239`, cambiar ruta por defecto del diálogo de carpetas a `app.getPath('pictures')`.
+- [x] **P-2 (Licencia y Repo URL):** Añadir archivo `LICENSE` (MIT) en la raíz y corregir URL de clonado en `README.md`.
+- [x] **Regresión / Tools:** Corregido bug latente en `backend/routers/tools.py:import_selection` donde el snapshot en memoria sobreescribía la promoción de selección.
+
+---
+
+### Fase 1: Privacidad del Repo y Confianza del Binario (Semana 1)
+- [ ] **P-1 (Higiene y Purga de Privacidad):**
+  - Añadir a `.gitignore`: `docs/audit_mattes/`, `.agents/audits/`, `cull_lab/experiments/*.json`, `backend/scripts/comparison_results.json`.
+  - Crear backup local antes de ejecutar `git filter-repo` para purgar del historial fotos de clientes y rutas NAS.
+- [ ] **Modelo Verificado:** Anclar hashes SHA-256 en catálogo `backend/services/model_downloader.py`.
+- [ ] **Puerto Dinámico en Electron:** Asignación de puerto efímero libre antes del spawn de FastAPI en `src/main/backend.ts`.
+- [ ] **Typecheck en Build:** Añadir script `typecheck: "tsc --noEmit"` para renderer en `package.json`.
+
+---
+
+### Fase 2: Robustez, Calidad y Cero Ficción UI (Mes 1)
+- [ ] **Fuga de RAM (6.1):** Liberar `thumb_ui` y `thumb_duel` de memoria una vez guardadas en disco en `backend/services/ingester.py` y `culling.py`.
+- [ ] **Inmutabilidad de Resultados (6.2):** Retornar copia profunda en `job_manager.get_results()` y filtrar `/vip-subjects` por directorio.
+- [ ] **Eliminación de Datos Inventados (Capítulo 8):**
+  - `PhotoDetail.tsx`: Mostrar datos EXIF reales o guion (`—`), calcular estrellas desde `foto.stars` real, mostrar métricas reales o `null`.
+  - `LibraryView.tsx`: Mostrar conteo real de ráfagas o skeleton de carga.
+  - `SettingsModal.tsx`: Conectar descarga de modelos al wizard real y visor de logs al canal IPC.
+- [ ] **Rules of Hooks (5.5):** Mover early return de `DuelView.tsx:15` después de `useMemo` y `useState`.
+
+---
+
+### Fase 3: Integración del Motor Rust y CI (Trimestre)
+- [ ] Conectar `phash_from_bytes_py` real en `rust_bridge.py` o alinear bindings PyO3.
+- [ ] Corregir selector `det_model` en `face_engine_adapter.py`.
+- [ ] Workflow GitHub Actions (`pytest`, `tsc --noEmit`, `cargo check`).

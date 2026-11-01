@@ -13,27 +13,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-# SSL Bypass para entorno de desarrollo Windows si es necesario
-os.environ["HF_HUB_DISABLE_SSL_VERIFICATION"] = "1"
-os.environ["CURL_CA_BUNDLE"] = ""
-os.environ["PYTHONHTTPSVERIFY"] = "0"
-os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
-
-try:
-    import urllib3
-    urllib3.disable_warnings()
-except Exception:
-    pass
-
-try:
-    import httpx
-    _orig_client_init = httpx.Client.__init__
-    def _patched_client_init(self, *args, **kwargs):
-        kwargs['verify'] = False
-        _orig_client_init(self, *args, **kwargs)
-    httpx.Client.__init__ = _patched_client_init
-except Exception:
-    pass
+# SSL & TLS verification activo y seguro (S-3)
 
 from services.app_paths import get_emb_cache_dir
 

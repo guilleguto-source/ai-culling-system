@@ -1,11 +1,14 @@
 import { spawn, ChildProcess } from 'child_process';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
 import { app, ipcMain, BrowserWindow, dialog } from 'electron';
 import http from 'http';
 import kill from 'tree-kill';
 
+export const BACKEND_TOKEN: string = crypto.randomUUID();
 let pyProcess: ChildProcess | null = null;
+let healthInterval: NodeJS.Timeout | null = null;
 const BACKEND_PORT = 8000;
 const BACKEND_URL = `http://127.0.0.1:${BACKEND_PORT}`;
 let backendStatus: 'starting' | 'running' | 'stopped' | 'error' = 'stopped';
@@ -43,7 +46,7 @@ export function startBackend() {
       broadcast('backend:log',
         'AVISO: no se encontró backend/.venv; usando la Python del sistema (frágil ante pip global).');
     }
-    const env = { ...process.env, PYTHONPATH: backendPath };
+    const env = { ...process.env, PYTHONPATH: backendPath, GUTOFLOW_API_TOKEN: BACKEND_TOKEN };
     pyProcess = spawn(usarVenv ? venvPython : 'python',
       ['-m', 'uvicorn', 'backend.main:app', '--port', `${BACKEND_PORT}`],
       { cwd: root, env }
@@ -52,7 +55,8 @@ export function startBackend() {
     // Executable packaged with PyInstaller
     const binaryName = process.platform === 'win32' ? 'backend.exe' : 'backend';
     const distPath = path.join(process.resourcesPath, 'backend', binaryName);
-    pyProcess = spawn(distPath, [`--port=${BACKEND_PORT}`]);
+    const env = { ...process.env, GUTOFLOW_API_TOKEN: BACKEND_TOKEN };
+    pyProcess = spawn(distPath, [`--port=${BACKEND_PORT}`], { env });
   }
 
   pyProcess.on('error', (err) => {
@@ -80,8 +84,9 @@ export function startBackend() {
   });
 
   // Continual health monitoring to auto-recover status when backend is responsive
-  setInterval(() => {
-    const req = http.get(`${BACKEND_URL}/health`, (res) => {
+  if (healthInterval) clearInterval(healthInterval);
+  healthInterval = setInterval(() => {
+    const req = http.get(`${BACKEND_URL}/health`, { headers: { 'X-API-Token': BACKEND_TOKEN } }, (res) => {
       if (res.statusCode === 200) {
         if (backendStatus !== 'running') {
           setBackendStatus('running');
@@ -102,6 +107,10 @@ export function startBackend() {
 }
 
 export async function stopBackend(): Promise<void> {
+  if (healthInterval) {
+    clearInterval(healthInterval);
+    healthInterval = null;
+  }
   if (!pyProcess) {
     setBackendStatus('stopped');
     return;
@@ -117,7 +126,8 @@ export async function stopBackend(): Promise<void> {
         path: '/shutdown',
         method: 'POST',
         headers: {
-          'Content-Length': Buffer.byteLength(postData)
+          'Content-Length': Buffer.byteLength(postData),
+          'X-API-Token': BACKEND_TOKEN
         }
       },
       (res) => {
@@ -167,7 +177,7 @@ export async function stopBackend(): Promise<void> {
 
 function makeGetRequest(endpoint: string): Promise<any> {
   return new Promise((resolve, reject) => {
-    http.get(`${BACKEND_URL}${endpoint}`, (res) => {
+    http.get(`${BACKEND_URL}${endpoint}`, { headers: { 'X-API-Token': BACKEND_TOKEN } }, (res) => {
       let data = '';
       res.on('data', (chunk) => data += chunk);
       res.on('end', () => {
@@ -192,7 +202,8 @@ function makePostRequest(endpoint: string, payload: any): Promise<any> {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Content-Length': Buffer.byteLength(postData)
+          'Content-Length': Buffer.byteLength(postData),
+          'X-API-Token': BACKEND_TOKEN
         }
       },
       (res) => {
@@ -214,6 +225,7 @@ function makePostRequest(endpoint: string, payload: any): Promise<any> {
 }
 
 export function setupBackendIpc() {
+  ipcMain.handle('backend:token', () => BACKEND_TOKEN);
   ipcMain.handle('backend:status', () => {
     return {
       running: backendStatus === 'running',
@@ -236,7 +248,7 @@ export function setupBackendIpc() {
   ipcMain.handle('backend:select-folder', async (_, defaultPath?: string) => {
     const result = await dialog.showOpenDialog({
       properties: ['openDirectory'],
-      defaultPath: defaultPath || '\\\\MYCLOUDEX2ULTRA\\Public\\Guto Gutierrez\\'
+      defaultPath: defaultPath || app.getPath('pictures')
     });
     if (result.canceled) {
       return null;

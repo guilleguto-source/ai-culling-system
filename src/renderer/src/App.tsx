@@ -30,6 +30,7 @@ function MainApp() {
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isClientToolsOpen, setIsClientToolsOpen] = useState(false);
   const [clientToolsDir, setClientToolsDir] = useState<string>('');
+  const [, setLogs] = useState<string[]>([]);
 
   // New batch & pre-culling state
   const [preCullingFolder, setPreCullingFolder] = useState<string | null>(null);

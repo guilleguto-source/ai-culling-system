@@ -22,10 +22,42 @@ import {
 
 export const BACKEND_URL = 'http://127.0.0.1:8000';
 
+let cachedApiToken: string = '';
+
+async function getApiToken(): Promise<string> {
+  if (cachedApiToken) return cachedApiToken;
+  try {
+    if (typeof window !== 'undefined' && (window as any).api?.getApiToken) {
+      const token = await (window as any).api.getApiToken();
+      if (token) {
+        cachedApiToken = token;
+        return cachedApiToken;
+      }
+    }
+  } catch {
+    // Fallback silencioso
+  }
+  return '';
+}
+
+if (typeof window !== 'undefined' && (window as any).api?.getApiToken) {
+  (window as any).api.getApiToken().then((t: string) => {
+    if (t) cachedApiToken = t;
+  }).catch(() => {});
+}
+
+function appendTokenParam(url: string): string {
+  if (!cachedApiToken) return url;
+  const separator = url.includes('?') ? '&' : '?';
+  return `${url}${separator}token=${encodeURIComponent(cachedApiToken)}`;
+}
+
 async function request<T>(endpoint: string, options?: RequestInit): Promise<T> {
+  const token = await getApiToken();
   const url = `${BACKEND_URL}${endpoint}`;
   const headers = {
     'Content-Type': 'application/json',
+    ...(token ? { 'X-API-Token': token } : {}),
     ...(options?.headers || {})
   };
 
@@ -384,24 +416,24 @@ export const apiClient = {
     }),
 
   getThumbnailUrl: (path: string, size: 'ui' | 'duel' = 'ui') =>
-    `${BACKEND_URL}/thumbnail?path=${encodeURIComponent(path)}&size=${size}`,
+    appendTokenParam(`${BACKEND_URL}/thumbnail?path=${encodeURIComponent(path)}&size=${size}`),
 
   getPreviewUrl: (path: string, conEdicion: boolean = true) =>
-    `${BACKEND_URL}/preview?path=${encodeURIComponent(path)}&con_edicion=${conEdicion}`,
+    appendTokenParam(`${BACKEND_URL}/preview?path=${encodeURIComponent(path)}&con_edicion=${conEdicion}`),
 
   getStorylineUrl: (medoidThumb: string) =>
     medoidThumb.startsWith('http') ? medoidThumb : `${BACKEND_URL}${medoidThumb.startsWith('/') ? '' : '/'}${medoidThumb}`,
 
   getFaceCropUrl: (path: string, bbox: number[], size: number = 256) => {
     const [x, y, w, h] = bbox;
-    return `${BACKEND_URL}/bursts/face_crop_img?path=${encodeURIComponent(path)}&x=${x}&y=${y}&w=${w}&h=${h}&size=${size}`;
+    return appendTokenParam(`${BACKEND_URL}/bursts/face_crop_img?path=${encodeURIComponent(path)}&x=${x}&y=${y}&w=${w}&h=${h}&size=${size}`);
   },
 
   getCalibrationFaceUrl: (path: string, x: number, y: number, w: number, h: number) =>
-    `${BACKEND_URL}/calibration/face?path=${encodeURIComponent(path)}&x=${x}&y=${y}&w=${w}&h=${h}`,
+    appendTokenParam(`${BACKEND_URL}/calibration/face?path=${encodeURIComponent(path)}&x=${x}&y=${y}&w=${w}&h=${h}`),
 
   getDebugOverlayUrl: (path: string) =>
-    `${BACKEND_URL}/debug/overlay?path=${encodeURIComponent(path)}`,
+    appendTokenParam(`${BACKEND_URL}/debug/overlay?path=${encodeURIComponent(path)}`),
 
   // --- Revelado Avanzado & 3D-LUT (Fase 3) ---
   getLutStatus: () => request<import('../types/api').LutStatusResponse>('/advanced/lut_status'),

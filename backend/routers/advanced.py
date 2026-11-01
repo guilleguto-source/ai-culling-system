@@ -147,6 +147,8 @@ def relight_faces(req: RelightRequest):
         paint_elements = build_relighting_xmp_elements(proposals)
         r["paint_corrections"] = paint_elements
 
+        has_faces = bool(r.get("face_bboxes") or r.get("face_regions") or (r.get("diagnostics", {}).get("valid_face_count", 0) > 0))
+
         label = r.get("label", "selected")
         mapping = ratings_map.get(label, {})
         write_xmp(

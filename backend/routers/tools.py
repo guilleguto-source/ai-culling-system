@@ -252,7 +252,7 @@ def import_selection(req: ImportSelectionRequest):
                     updated_count += 1
                 
     if promoted_labels and snapshot:
-        update_labels(req.base_dir, promoted_labels)
+        snapshot["items"].update(promoted_labels)
         if "develops" not in snapshot:
             snapshot["develops"] = {}
         if "crops" not in snapshot:
