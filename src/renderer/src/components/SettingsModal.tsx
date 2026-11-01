@@ -395,14 +395,22 @@ export default function SettingsModal({ settings, onClose, onSave }: SettingsMod
                     Diagnóstico de Servicios
                   </Button>
                   <Button variant="secondary" size="sm" onClick={() => {
-                    alert('Todos los modelos (ArcFace, YuNet) están en su última versión.');
+                    apiClient.checkSetupReady().then(res => {
+                      if (res.ready) {
+                        alert('Todos los modelos y componentes están verificados.');
+                      } else {
+                        alert(`Componentes pendientes: ${res.missing.map((m: any) => m.display_name).join(', ')}`);
+                      }
+                    }).catch(err => alert(`Estado de componentes: ${err.message}`));
                   }}>
-                    Actualizar Componentes
+                    Verificar Componentes
                   </Button>
                   <Button variant="secondary" size="sm" onClick={() => {
-                    alert('Log generado y guardado en backend.log');
+                    apiClient.getHealth().then(res => {
+                      alert(`Backend activo.\nEstado: ${res.status}\nVersión: ${res.version}`);
+                    }).catch(err => alert(`Diagnóstico: ${err.message}`));
                   }}>
-                    Ver log backend
+                    Diagnóstico de Conexión
                   </Button>
                 </div>
               </div>

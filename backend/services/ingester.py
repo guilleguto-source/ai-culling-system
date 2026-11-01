@@ -249,9 +249,11 @@ def process_single_image(path: Path, linked_raw_path: str | None = None) -> Imag
         record.thumb_ai = t_ai
         record.phash = p_hash
         
-        # Guardar en disco cache
+        # Guardar en disco cache y liberar memoria inmediatamente (6.1)
         from services.thumbnail_store import save_thumbnail_to_disk
         save_thumbnail_to_disk(record.path, t_ui, t_duel)
+        record.thumb_ui = b""
+        record.thumb_duel = b""
     except Exception as e:
         logger.error(f"Error procesando thumbnails {path.name}: {e}")
         record.error = "Error al redimensionar"

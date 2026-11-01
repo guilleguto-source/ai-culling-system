@@ -53,13 +53,14 @@ export default function PhotoDetail({
   const scorePct = Math.round(Math.min(1, foto.score || 0.95) * 100);
   const diag = foto.diagnostics || {};
 
-  const exifSummary = [
-    exif?.fecha || '2025-05-03',
-    exif?.velocidad || '1/250s',
-    exif?.apertura || 'f/2.8',
-    exif?.iso ? `ISO ${exif.iso}` : 'ISO 400',
-    exif?.focal || '85mm'
-  ].filter(Boolean).join(' · ');
+  const exifParts = [
+    exif?.fecha,
+    exif?.velocidad,
+    exif?.apertura,
+    exif?.iso ? `ISO ${exif.iso}` : null,
+    exif?.focal
+  ].filter(Boolean);
+  const exifSummary = exifParts.length > 0 ? exifParts.join(' · ') : '—';
 
   return (
     <div
@@ -111,7 +112,7 @@ export default function PhotoDetail({
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-1" style={{ color: 'var(--accent-primary)' }}>
               {[1, 2, 3, 4, 5].map(s => (
-                <IconStar key={s} size={13} filled={s <= 4} />
+                <IconStar key={s} size={13} filled={s <= (foto.stars || 0)} />
               ))}
             </div>
 
@@ -303,7 +304,7 @@ export default function PhotoDetail({
                     <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
                       {Array.isArray(foto.reasons) && foto.reasons.length > 0
                         ? foto.reasons.join('. ')
-                        : 'Guto Flow eligió esta foto porque tiene una expresión natural y coincide con tu preferencia por momentos espontáneos.'}
+                        : 'Sin motivos específicos registrados para esta foto.'}
                     </p>
                   </div>
                 </>

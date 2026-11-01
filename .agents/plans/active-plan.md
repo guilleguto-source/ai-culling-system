@@ -32,14 +32,16 @@
 
 ---
 
-### Fase 2: Robustez, Calidad y Cero Ficción UI (Mes 1)
-- [ ] **Fuga de RAM (6.1):** Liberar `thumb_ui` y `thumb_duel` de memoria una vez guardadas en disco en `backend/services/ingester.py` y `culling.py`.
-- [ ] **Inmutabilidad de Resultados (6.2):** Retornar copia profunda en `job_manager.get_results()` y filtrar `/vip-subjects` por directorio.
-- [ ] **Eliminación de Datos Inventados (Capítulo 8):**
-  - `PhotoDetail.tsx`: Mostrar datos EXIF reales o guion (`—`), calcular estrellas desde `foto.stars` real, mostrar métricas reales o `null`.
-  - `LibraryView.tsx`: Mostrar conteo real de ráfagas o skeleton de carga.
-  - `SettingsModal.tsx`: Conectar descarga de modelos al wizard real y visor de logs al canal IPC.
-- [ ] **Rules of Hooks (5.5):** Mover early return de `DuelView.tsx:15` después de `useMemo` y `useState`.
+### Fase 2: Robustez, Calidad y Cero Ficción UI (Mes 1) [COMPLETADA]
+- [x] **Fuga de RAM (6.1):** Liberar `thumb_ui` y `thumb_duel` de memoria inmediatamente tras persistir a disco en `backend/services/ingester.py`.
+- [x] **Inmutabilidad de Resultados (6.2):** Retornar copia profunda en `job_manager.get_results()` y verificar que el directorio coincida en `/vip-subjects`.
+- [x] **Eliminación de Datos Inventados (Capítulo 8):**
+  - `PhotoDetail.tsx`: EXIF real o `—`, estrellas dinámicas según `foto.stars`, métricas reales o `null`, eliminado texto genérico prefabricado.
+  - `LibraryView.tsx`: Conteo real de ráfagas basado en `Set(cluster_id)` o `—`, tiempo restante dinámico calculado en base a velocidad real de ingesta.
+  - `SettingsModal.tsx`: Botones conectados a `checkSetupReady()` y `getHealth()` reales en lugar de `alert()` simulados.
+  - `media.py`: Cero porcentajes inventados (*0.18, *0.35, *0.40) en proyectos sin snapshot; retorno explícito de `None`.
+- [x] **Rules of Hooks (5.5):** Mover early return de `DuelView.tsx:15` después de `useMemo` y `useState`.
+- [x] **Defectos puntuales (7.6):** `cluster_id` estable con MD5, `job_id` con UUID único, prevención de colisión de stems en `/export-previews` y migración a `model_dump()` en Pydantic v2.
 
 ---
 

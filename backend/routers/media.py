@@ -191,13 +191,19 @@ def get_vip_subjects(directory: str):
 
     saved_names = _load_vip_names(directory)
 
-    # 1. Intentar desde job_manager (en memoria)
+    # 1. Intentar desde job_manager (en memoria) con verificación de directorio (6.2)
     identities_by_photo: dict[str, list[int]] = {}
     _, current_results, _ = job_manager.get_results()
     if current_results:
-        for r in current_results:
-            if r.get("path") and r.get("identity_ids"):
-                identities_by_photo[r["path"]] = r["identity_ids"]
+        try:
+            req_dir = Path(directory).resolve()
+            first_p = Path(current_results[0].get("path", "")).resolve().parent
+            if str(first_p).startswith(str(req_dir)) or str(req_dir).startswith(str(first_p)):
+                for r in current_results:
+                    if r.get("path") and r.get("identity_ids"):
+                        identities_by_photo[r["path"]] = r["identity_ids"]
+        except Exception:
+            pass
 
     # 2. Si no hay en memoria, intentar desde snapshot
     if not identities_by_photo:
@@ -471,17 +477,17 @@ def get_library_projects():
                     "exported_at": "",
                     "size_mb": size_mb,
                     "total_photos": db_count,
-                    "bursts_count": max(1, round(db_count * 0.18)),
-                    "selected_count": round(db_count * 0.35),
-                    "highlighted_count": round(db_count * 0.05),
-                    "discarded_count": round(db_count * 0.65),
-                    "duplicates_count": round(db_count * 0.40),
-                    "blurry_count": round(db_count * 0.15),
-                    "closed_eyes_count": round(db_count * 0.10),
+                    "bursts_count": None,
+                    "selected_count": None,
+                    "highlighted_count": None,
+                    "discarded_count": None,
+                    "duplicates_count": None,
+                    "blurry_count": None,
+                    "closed_eyes_count": None,
                     "last_synced_at": None,
                     "synced_count": 0,
                     "sample_photo": sample_photo,
-                    "status": "completed"
+                    "status": "in_progress" if db_count > 0 else "empty"
                 })
 
     projects.sort(key=lambda p: p["last_accessed"], reverse=True)

@@ -245,12 +245,13 @@ class JobManager:
             }
 
     def get_results(self) -> tuple[str, list[dict[str, Any]], dict[str, Any]]:
-        """Retorna (status, results, stats) bajo lock."""
+        """Retorna (status, results, stats) bajo lock con aislamiento inmutable (6.2)."""
+        import copy
         with self._lock:
             return (
                 self._state["status"],
-                list(self._state["results"]),
-                dict(self._state["stats"]),
+                copy.deepcopy(self._state["results"]),
+                copy.deepcopy(self._state["stats"]),
             )
 
     # --- Cache de miniaturas en RAM ---

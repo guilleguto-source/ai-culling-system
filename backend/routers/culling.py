@@ -1,3 +1,5 @@
+import hashlib
+import uuid
 import asyncio
 import json
 import logging
@@ -93,7 +95,7 @@ def _start_pipeline_job(data: IngestRequest, background_tasks: BackgroundTasks, 
         if not Path(extra).is_dir():
             raise HTTPException(status_code=400, detail=f"Directorio adicional no válido: {extra}")
 
-    job_id = f"job_{int(time.time())}"
+    job_id = f"job_{int(time.time())}_{uuid.uuid4().hex[:6]}"
     if not job_manager.start_job(job_id=job_id, mode=mode):
         raise HTTPException(status_code=400, detail="Ya hay un proceso de culling en curso")
 
@@ -290,7 +292,7 @@ def load_historical_session(req: LoadSessionRequest):
         stars = mapping.get("stars", 0)
         
         ana = ana_map.get(p)
-        cluster_id = abs(hash(ana.phash)) % 1000 if ana and ana.phash else 0
+        cluster_id = int(hashlib.md5(ana.phash.encode("utf-8")).hexdigest()[:8], 16) if ana and ana.phash else 0
         scene_type = ana.scene_type if ana else "unknown"
         aesthetic_score = ana.aesthetic_score if ana else 0
         

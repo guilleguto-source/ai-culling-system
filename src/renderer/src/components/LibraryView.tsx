@@ -91,7 +91,11 @@ export default function LibraryView({
 
   // Project active stats
   const activePhotosCount = jobResults?.results?.length || (jobState?.total_files || 0);
-  const activeBurstsCount = jobResults?.bursts_detected || (activePhotosCount ? Math.max(1, Math.round(activePhotosCount * 0.18)) : 0);
+  const activeBurstsCount = jobResults?.bursts_detected ?? (
+    jobResults?.results
+      ? new Set(jobResults.results.map((r: any) => r.cluster_id).filter((c: any) => c != null)).size
+      : null
+  );
   const activeSelectedCount = jobResults?.results?.filter((r: any) => r.label === 'selected' || r.label === 'highlighted').length || 0;
   const activeDiscardedCount = activePhotosCount > 0 ? (activePhotosCount - activeSelectedCount) : 0;
 
@@ -272,7 +276,7 @@ export default function LibraryView({
           </div>
           <div>
             <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 'var(--fw-bold)', color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>
-              {activeBurstsCount.toLocaleString()}
+              {activeBurstsCount != null ? activeBurstsCount.toLocaleString() : '—'}
             </div>
             <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>Ráfagas detectadas</div>
           </div>
@@ -388,7 +392,9 @@ export default function LibraryView({
           <div className="flex-between items-center" style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>
             <span>
               {isJobRunning
-                ? 'Tiempo estimado restante: 01:24 min'
+                ? (progressPercent > 5 && jobState?.elapsed_seconds
+                    ? `Tiempo estimado restante: ~${Math.max(1, Math.ceil((jobState.elapsed_seconds / (progressPercent / 100) - jobState.elapsed_seconds) / 60))} min`
+                    : 'Procesando sesión…')
                 : (activePhotosCount > 0 ? 'Análisis completado · Listo para Lightroom' : 'Esperando sesión...')}
             </span>
             <span>

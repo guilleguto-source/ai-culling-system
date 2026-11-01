@@ -71,8 +71,11 @@ def export_previews(req: ExportPreviewsRequest):
                 img = Image.open(io.BytesIO(webp_data))
                 if img.mode != 'RGB':
                     img = img.convert('RGB')
-                stem = Path(file_str).stem
+                p_obj = Path(file_str)
+                stem = p_obj.stem
                 out_file = output_path / f"{stem}.jpg"
+                if out_file.exists():
+                    out_file = output_path / f"{p_obj.parent.name}_{stem}.jpg"
                 img.save(out_file, "JPEG", quality=90)
                 exported_count += 1
             except Exception as e:
@@ -315,7 +318,7 @@ def get_metadata_config():
 
 @router.post("/metadata/profiles")
 def save_profile_endpoint(req: ProfileRequest):
-    data = req.dict()
+    data = req.model_dump() if hasattr(req, 'model_dump') else req.dict()
     saved = save_or_update_profile(data)
     return {"status": "ok", "profile": saved}
 
