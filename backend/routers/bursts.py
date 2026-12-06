@@ -35,22 +35,13 @@ class LearnPreferenceRequest(BaseModel):
 
 @router.post("/learn_preference")
 def learn_preference(data: LearnPreferenceRequest):
-    from services.ingester import _load_jpg, _extract_raw_preview, RAW_EXTENSIONS
     from services.taste_model import taste_model
     from services import embedding_service
 
-    def get_embedding(path_str):
-        emb = embedding_service.embed_path(path_str, img_rgb=None)
-        if emb is not None:
-            return emb
-        p = Path(path_str)
-        arr = _extract_raw_preview(p) if p.suffix.lower() in RAW_EXTENSIONS else _load_jpg(p)
-        return embedding_service.embed_path(path_str, arr) if arr is not None else None
-
     learned = False
     if embedding_service.is_available():
-        w_emb = get_embedding(data.winner_path)
-        l_emb = get_embedding(data.loser_path)
+        w_emb = embedding_service.get_or_compute_embedding(data.winner_path)
+        l_emb = embedding_service.get_or_compute_embedding(data.loser_path)
         if w_emb is not None and l_emb is not None:
             event_dir = str(Path(data.winner_path).parent)
             taste_model.learn_preference(w_emb, l_emb, source="duel", event_dir=event_dir)
@@ -71,13 +62,13 @@ def learn_preference(data: LearnPreferenceRequest):
         return out
 
     from services.export_snapshot import load_snapshot
-    from services.preset_manager import load_preset
+    from services.preset_manager import load_preset_if_exists
     snap = load_snapshot(str(Path(data.winner_path).parent))
     edits_on = bool(snap and snap.get("edits_applied", True))
     crops = snap.get("crops", {}) if snap and edits_on else {}
     develops = snap.get("develops", {}) if snap and edits_on else {}
     preset_path = snap.get("preset_path", "") if snap and edits_on else ""
-    preset_data = load_preset(preset_path) if preset_path and Path(preset_path).exists() else None
+    preset_data = load_preset_if_exists(preset_path)
 
     rewrite = []
     for label in ("selected", "duplicates"):

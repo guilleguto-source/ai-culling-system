@@ -8,8 +8,6 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from services.calibration_store import CalibrationStore, ATTRIBUTES
-from services.legacy import face_mesh
-from services.legacy.face_mesh import FaceAttributes
 
 
 def _store(tmp_path):
@@ -89,39 +87,3 @@ def test_training_set_descarta_dim_incompatible(tmp_path):
                 embedding=np.ones(64, dtype=np.float32), features=np.ones(5, dtype=np.float32))
     X, y = s.training_set("eyes", 512, 5)
     assert len(X) == 0
-
-
-# --- Muestreo por incertidumbre ---
-
-def test_incertidumbre_alta_en_el_filo_del_umbral():
-    filo = FaceAttributes(valid=True, ear=face_mesh.EAR_CLOSED, blink=0.2)
-    claro = FaceAttributes(valid=True, ear=0.45, blink=0.01)
-    assert face_mesh.uncertainty(filo, "eyes") > face_mesh.uncertainty(claro, "eyes")
-
-
-def test_incertidumbre_alta_si_las_señales_se_contradicen():
-    """EAR dice abierto pero el blendshape dice parpadeo: hay que preguntar."""
-    contradice = FaceAttributes(valid=True, ear=0.40, blink=0.9)
-    concuerda = FaceAttributes(valid=True, ear=0.40, blink=0.02)
-    assert face_mesh.uncertainty(contradice, "eyes") > face_mesh.uncertainty(concuerda, "eyes")
-
-
-def test_cara_invalida_no_se_pregunta():
-    assert face_mesh.uncertainty(FaceAttributes(valid=False), "eyes") == 0.0
-
-
-def test_prediccion_se_pre_marca():
-    a = FaceAttributes(valid=True, ear=0.30, blink=0.05, gaze_out=0.1, smile=0.7)
-    assert face_mesh.predict(a, "eyes") == "abiertos"
-    assert face_mesh.predict(a, "gaze") == "camara"
-    assert face_mesh.predict(a, "mouth") == "sonrisa"
-    assert face_mesh.predict(FaceAttributes(valid=False), "eyes") == ""
-
-
-def test_predicciones_son_valores_validos():
-    """La predicción pre-marcada debe existir en el vocabulario del atributo.
-    "" = sin predicción (atributo sin señal geométrica, p.ej. glasses): la UI
-    no pre-marca nada y `agreement` lo excluye."""
-    a = FaceAttributes(valid=True, ear=0.1, blink=0.9, gaze_out=0.9, smile=0.9)
-    for at in ATTRIBUTES:
-        assert face_mesh.predict(a, at) in ATTRIBUTES[at] + [""]

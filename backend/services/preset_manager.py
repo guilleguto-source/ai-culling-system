@@ -144,3 +144,10 @@ def register_recent(path: str) -> dict:
     pre["preset_path"] = str(dest)
     save_settings(settings)
     return pre
+
+
+def load_preset_if_exists(preset_path: str | None):
+    """Carga un preset .xmp solo si la ruta está informada y existe en disco."""
+    if preset_path and Path(preset_path).exists():
+        return load_preset(preset_path)
+    return None

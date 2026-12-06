@@ -1,6 +1,7 @@
 import React from 'react';
 import { IconSettings, IconHelp, IconLibrary } from './icons';
 import { Tooltip } from './ui/Tooltip';
+import { getFolderName } from '../utils/pathUtils';
 
 interface TopbarProps {
   currentView: string;
@@ -31,9 +32,7 @@ export const Topbar: React.FC<TopbarProps> = ({
     : 0;
 
   // Extract folder name from directory path
-  const folderName = directory
-    ? (directory || '').replace(/\\/g, '/').split('/').filter(Boolean).pop() || directory
-    : '';
+  const folderName = directory ? getFolderName(directory) : '';
 
   const totalPhotos = jobResults?.summary?.total ?? (jobResults?.results?.length ?? 0);
   const totalClusters = jobResults?.summary?.clusters ?? (

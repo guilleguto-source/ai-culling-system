@@ -62,7 +62,7 @@ def apply_edits(data: ApplyEditsRequest):
     re-analizar.
     """
     from services.export_snapshot import load_snapshot, set_edits_applied
-    from services.preset_manager import load_preset
+    from services.preset_manager import load_preset_if_exists
     from services.xmp_exporter import export_results_to_xmp
 
     snap = load_snapshot(data.directory)
@@ -73,7 +73,7 @@ def apply_edits(data: ApplyEditsRequest):
     crops = snap.get("crops", {})
     develops = snap.get("develops", {})
     preset_path = snap.get("preset_path", "")
-    preset_data = load_preset(preset_path) if preset_path and Path(preset_path).exists() else None
+    preset_data = load_preset_if_exists(preset_path)
 
     from services.xmp_reader import has_lightroom_edits
 
@@ -126,7 +126,7 @@ def reimport_xmp(data: ReimportRequest):
     """
     from services.export_snapshot import load_snapshot, update_synced_stars
     from services.xmp_reader import read_xmp
-    from services.ingester import _load_jpg, _extract_raw_preview, RAW_EXTENSIONS
+    from services.ingester import RAW_EXTENSIONS
     from services.taste_model import taste_model
     from services import embedding_service
 
@@ -142,13 +142,7 @@ def reimport_xmp(data: ReimportRequest):
         p = Path(path_str)
         groups.setdefault((str(p.parent).lower(), p.stem.lower()), []).append(path_str)
 
-    def get_embedding(path_str):
-        emb = embedding_service.embed_path(path_str, img_rgb=None)
-        if emb is not None:
-            return emb
-        p = Path(path_str)
-        arr = _extract_raw_preview(p) if p.suffix.lower() in RAW_EXTENSIONS else _load_jpg(p)
-        return embedding_service.embed_path(path_str, arr) if arr is not None else None
+    get_embedding = embedding_service.get_or_compute_embedding
 
     from services.scene_grouping import nearest_scene
 

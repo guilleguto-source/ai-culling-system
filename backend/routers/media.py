@@ -44,7 +44,7 @@ class PresetUseRequest(BaseModel):
 @router.get("/debug/overlay")
 def get_debug_overlay(path: str):
     """Retorna la imagen con overlays de depuración dibujados en OpenCV (Fase F)."""
-    from services.ingester import _extract_raw_preview, _load_jpg, THUMB_AI_SIZE, RAW_EXTENSIONS, SUPPORTED_EXTENSIONS
+    from services.ingester import load_image_rgb, THUMB_AI_SIZE, SUPPORTED_EXTENSIONS
     p = Path(path)
     if not p.is_file():
         raise HTTPException(status_code=404, detail="Archivo no encontrado")
@@ -54,7 +54,7 @@ def get_debug_overlay(path: str):
     from PIL import Image
     import numpy as np
     try:
-        arr = _extract_raw_preview(p) if p.suffix.lower() in RAW_EXTENSIONS else _load_jpg(p)
+        arr = load_image_rgb(p)
         if arr is None:
             raise HTTPException(status_code=400, detail="No se pudo cargar la imagen")
         img_pil = Image.fromarray(arr)

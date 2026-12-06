@@ -140,6 +140,12 @@ def _load_jpg(path: Path) -> np.ndarray | None:
         return None
 
 
+def load_image_rgb(path: str | Path) -> np.ndarray | None:
+    """Carga una imagen (RAW preview embebido o JPEG) como array RGB."""
+    p = Path(path)
+    return _extract_raw_preview(p) if p.suffix.lower() in RAW_EXTENSIONS else _load_jpg(p)
+
+
 def _make_thumbnails(arr: np.ndarray, keep_ai: bool = False) -> tuple[bytes, bytes, np.ndarray | None, str]:
     """
     Genera thumbnails en cascada desde mayor a menor resolución reutilizando operaciones:

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { apiClient } from '../api/client';
 import { CullingEstimate, HardwareProfile, PresetItem } from '../types/api';
 import { MetadataPanel, MetadataPayload } from './MetadataPanel';
+import { normalizePath, getFolderName } from '../utils/pathUtils';
 
 export interface PreCullingConfig {
   directory: string;
@@ -118,8 +119,8 @@ export const PreCullingModal: React.FC<PreCullingModalProps> = ({
     if (window.api?.selectFolder) {
       const selected = await window.api.selectFolder();
       if (selected) {
-        const normSelected = selected.trim().toLowerCase().replace(/\\/g, '/');
-        const alreadyInQueue = queue.some(p => p.trim().toLowerCase().replace(/\\/g, '/') === normSelected);
+        const normSelected = normalizePath(selected);
+        const alreadyInQueue = queue.some(p => normalizePath(p) === normSelected);
         if (!alreadyInQueue) {
           const newQueue = [...queue, selected];
           setQueue(newQueue);
@@ -181,7 +182,7 @@ export const PreCullingModal: React.FC<PreCullingModalProps> = ({
     });
   };
 
-  const folderName = (initialDirectory || '').replace(/\\/g, '/').split('/').filter(Boolean).pop() || initialDirectory;
+  const folderName = getFolderName(initialDirectory);
   const safePresets = Array.isArray(presets) ? presets : [];
 
   const overlayStyle: React.CSSProperties = {
@@ -557,7 +558,7 @@ export const PreCullingModal: React.FC<PreCullingModalProps> = ({
                              ))}
                            </select>
                            <span style={{ color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                             {(p || '').replace(/\\/g, '/').split('/').filter(Boolean).pop() ?? p}
+                             {getFolderName(p)}
                            </span>
                            <span style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontSize: '10px' }}>
                              {p}

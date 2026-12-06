@@ -71,3 +71,14 @@ def embed_paths_batch(items: list[tuple[str, np.ndarray | None]], batch_size: in
                     pass
 
     return results
+
+
+def get_or_compute_embedding(path: str | Path) -> np.ndarray | None:
+    """Obtiene el embedding desde caché o decodifica la imagen RGB bajo demanda."""
+    path_str = str(path)
+    emb = embed_path(path_str, img_rgb=None)
+    if emb is not None:
+        return emb
+    from services.ingester import load_image_rgb
+    arr = load_image_rgb(path_str)
+    return embed_path(path_str, arr) if arr is not None else None

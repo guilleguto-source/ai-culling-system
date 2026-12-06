@@ -5,9 +5,43 @@ Protege el acceso concurrente entre el hilo del pipeline de procesamiento y las 
 import logging
 import queue
 import threading
+import time
 from typing import Any
 
 logger = logging.getLogger(__name__)
+
+_DEFAULT_PHASES = (
+    ("thumbnails", "Miniaturas"),
+    ("analysis", "Análisis IA"),
+    ("clustering", "Clustering"),
+    ("selection", "Selección"),
+    ("pre_edit", "Pre-edición"),
+    ("export", "Export XMP"),
+)
+
+
+def _build_initial_state(
+    job_id: str | None = None,
+    status: str = "idle",
+    phase_text: str = "",
+    mode: str = "cull_edit",
+) -> dict[str, Any]:
+    return {
+        "job_id": job_id,
+        "status": status,        # idle | running | completed | error
+        "progress": 0.0,
+        "phase_text": phase_text,
+        "total": 0,
+        "processed": 0,
+        "results": [],
+        "stats": {},
+        "error": None,
+        "mode": mode,
+        "phases": [
+            {"id": pid, "name": name, "status": "pending", "progress": 0}
+            for pid, name in _DEFAULT_PHASES
+        ],
+    }
 
 
 class JobManager:
@@ -19,29 +53,18 @@ class JobManager:
     def __init__(self):
         self._lock = threading.RLock()
         self._subscribers: set[queue.Queue] = set()
-        self._state: dict[str, Any] = {
-            "job_id": None,
-            "status": "idle",        # idle | running | completed | error
-            "progress": 0.0,
-            "phase_text": "",
-            "total": 0,
-            "processed": 0,
-            "results": [],
-            "stats": {},
-            "error": None,
-            "mode": "cull_edit",
-            "phases": [
-                {"id": "thumbnails", "name": "Miniaturas", "status": "pending", "progress": 0},
-                {"id": "analysis",   "name": "Análisis IA", "status": "pending", "progress": 0},
-                {"id": "clustering", "name": "Clustering", "status": "pending", "progress": 0},
-                {"id": "selection",  "name": "Selección",  "status": "pending", "progress": 0},
-                {"id": "pre_edit",   "name": "Pre-edición", "status": "pending", "progress": 0},
-                {"id": "export",     "name": "Export XMP", "status": "pending", "progress": 0},
-            ],
-        }
+        self._state: dict[str, Any] = _build_initial_state()
         self._thumbnail_cache: dict[str, bytes] = {}
         self._thumbnail_duel_cache: dict[str, bytes] = {}
         self._last_progress_time: float = 0.0
+
+    def _should_emit_progress(self, force: bool) -> bool:
+        """Throttling de eventos SSE a 250ms salvo finalización forzada."""
+        now = time.time()
+        if not force and (now - self._last_progress_time < 0.25):
+            return False
+        self._last_progress_time = now
+        return True
 
     @property
     def is_running(self) -> bool:
@@ -84,28 +107,8 @@ class JobManager:
     def reset(self):
         """Reinicia el estado del JobManager al estado inicial idle."""
         with self._lock:
-            self._state = {
-                "job_id": None,
-                "status": "idle",
-                "progress": 0.0,
-                "phase_text": "",
-                "total": 0,
-                "processed": 0,
-                "results": [],
-                "stats": {},
-                "error": None,
-                "mode": "cull_edit",
-                "phases": [
-                    {"id": "thumbnails", "name": "Miniaturas", "status": "pending", "progress": 0},
-                    {"id": "analysis",   "name": "Análisis IA", "status": "pending", "progress": 0},
-                    {"id": "clustering", "name": "Clustering", "status": "pending", "progress": 0},
-                    {"id": "selection",  "name": "Selección",  "status": "pending", "progress": 0},
-                    {"id": "pre_edit",   "name": "Pre-edición", "status": "pending", "progress": 0},
-                    {"id": "export",     "name": "Export XMP", "status": "pending", "progress": 0},
-                ],
-            }
-            self._thumbnail_cache.clear()
-            self._thumbnail_duel_cache.clear()
+            self._state = _build_initial_state()
+            self.clear_thumbnails()
         self.emit_event("reset", {"status": "idle"})
 
     def start_job(self, job_id: str, mode: str = "cull_edit") -> bool:
@@ -116,28 +119,13 @@ class JobManager:
         with self._lock:
             if self._state["status"] == "running":
                 return False
-            self._state = {
-                "job_id": job_id,
-                "status": "running",
-                "progress": 0.0,
-                "phase_text": "Iniciando culling...",
-                "total": 0,
-                "processed": 0,
-                "results": [],
-                "stats": {},
-                "error": None,
-                "mode": mode,
-                "phases": [
-                    {"id": "thumbnails", "name": "Miniaturas", "status": "pending", "progress": 0},
-                    {"id": "analysis",   "name": "Análisis IA","status": "pending", "progress": 0},
-                    {"id": "clustering", "name": "Clustering", "status": "pending", "progress": 0},
-                    {"id": "selection",  "name": "Selección",  "status": "pending", "progress": 0},
-                    {"id": "pre_edit",   "name": "Pre-edición", "status": "pending", "progress": 0},
-                    {"id": "export",     "name": "Export XMP", "status": "pending", "progress": 0}
-                ],
-            }
-            self._thumbnail_cache.clear()
-            self._thumbnail_duel_cache.clear()
+            self._state = _build_initial_state(
+                job_id=job_id,
+                status="running",
+                phase_text="Iniciando culling...",
+                mode=mode,
+            )
+            self.clear_thumbnails()
         self.emit_event("job_started", {"job_id": job_id, "mode": mode})
         return True
 
@@ -159,12 +147,8 @@ class JobManager:
             if phase_text is not None:
                 self._state["phase_text"] = phase_text
             
-            # Throttling de SSE
-            import time
-            now = time.time()
-            if self._state["progress"] < 100.0 and (now - self._last_progress_time < 0.25):
+            if not self._should_emit_progress(force=self._state["progress"] >= 100.0):
                 return
-            self._last_progress_time = now
 
         self.emit_event("progress", self.get_status())
 
@@ -185,11 +169,8 @@ class JobManager:
                     self._state["total"] = total
                     break
             
-            import time
-            now = time.time()
-            if current < total and (now - self._last_progress_time < 0.25):
+            if not self._should_emit_progress(force=current >= total):
                 return
-            self._last_progress_time = now
 
         self.emit_event("progress", self.get_status())
 

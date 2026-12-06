@@ -11,8 +11,7 @@ import LibraryView from './LibraryView';
 import { apiClient } from '../api/client';
 import { useToast } from './Toast';
 import { Button } from './ui/Button';
-
-const normPath = (p: string) => (p || '').trim().toLowerCase().replace(/\\/g, '/');
+import { normalizePath as normPath } from '../utils/pathUtils';
 
 interface MainContentProps {
   jobState: any;

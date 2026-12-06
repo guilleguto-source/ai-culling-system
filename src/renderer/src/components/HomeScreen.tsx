@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { IconFolder } from './icons';
 import { Button } from './ui/Button';
+import { getFolderName } from '../utils/pathUtils';
 
 interface RecentSession {
   path: string;
@@ -42,7 +43,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const saveRecentSession = (dir: string) => {
     try {
-      const name = (dir || '').replace(/\\/g, '/').split('/').filter(Boolean).pop() || dir;
+      const name = getFolderName(dir);
       const newSession: RecentSession = {
         path: dir,
         name,

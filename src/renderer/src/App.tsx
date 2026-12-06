@@ -11,6 +11,7 @@ import { SleepCountdownModal } from './components/SleepCountdownModal';
 import { ClientToolsModal } from './components/ClientToolsModal';
 import { ToastProvider, useToast } from './components/Toast';
 import { apiClient, BACKEND_URL } from './api/client';
+import { normalizePath, getFolderName } from './utils/pathUtils';
 import './index.css';
 
 function MainApp() {
@@ -159,9 +160,8 @@ function MainApp() {
           
           // Check if there are more event groups to process
           if (activeConfig && activeConfig.eventGroups && activeConfig.eventGroups.length > 1) {
-            const normPath = (d: string) => (d || '').trim().toLowerCase().replace(/\\/g, '/').replace(/\/+$/, '');
             const currentGroupIndex = activeConfig.eventGroups.findIndex(
-              g => normPath(g[0]) === normPath(lastDirectory)
+              g => normalizePath(g[0]) === normalizePath(lastDirectory)
             );
             if (currentGroupIndex >= 0 && currentGroupIndex < activeConfig.eventGroups.length - 1) {
               const nextIndex = currentGroupIndex + 1;
@@ -174,7 +174,7 @@ function MainApp() {
               
               const groupLabel = nextGroup.length > 1
                 ? `${nextGroup.length} carpetas como 1 evento`
-                : (primary || '').replace(/\\/g, '/').split('/').filter(Boolean).pop() ?? primary;
+                : getFolderName(primary);
 
               showToast(`Lote completado. Iniciando: ${groupLabel}`, 'info');
               
@@ -317,7 +317,7 @@ function MainApp() {
       setCurrentView('grid');
       const groupLabel = groups[0].length > 1
         ? `${groups[0].length} carpetas como 1 evento`
-        : (firstDir || '').replace(/\\/g, '/').split('/').filter(Boolean).pop() ?? firstDir;
+        : getFolderName(firstDir);
       showToast(`Iniciando culling (${config.eventType}): ${groupLabel}`, 'info');
 
       // Remaining groups go to the batch queue (processed sequentially after current job)

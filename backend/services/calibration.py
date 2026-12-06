@@ -85,9 +85,8 @@ def _load_scaled(photo_path: str) -> np.ndarray | None:
     Carga la foto y la reescala a lado largo 1600 — el mismo espacio en que se
     calcularon los bboxes de análisis, para que las coordenadas coincidan.
     """
-    from services.ingester import _load_jpg, _extract_raw_preview, RAW_EXTENSIONS
-    p = Path(photo_path)
-    arr = _extract_raw_preview(p) if p.suffix.lower() in RAW_EXTENSIONS else _load_jpg(p)
+    from services.ingester import load_image_rgb
+    arr = load_image_rgb(photo_path)
     if arr is None:
         return None
     h0, w0 = arr.shape[:2]

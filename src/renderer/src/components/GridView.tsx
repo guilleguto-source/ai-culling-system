@@ -5,8 +5,7 @@ import PhotoThumbnail from './PhotoThumbnail';
 import PhotoDetail from './PhotoDetail';
 import { apiClient } from '../api/client';
 import { useToast } from './Toast';
-
-const normPath = (p: string) => (p || '').trim().toLowerCase().replace(/\\/g, '/');
+import { normalizePath as normPath } from '../utils/pathUtils';
 
 const FILTROS: [string, string, (r: any) => boolean][] = [
   ['todas', 'Todas', () => true],
