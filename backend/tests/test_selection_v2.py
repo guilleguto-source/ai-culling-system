@@ -43,8 +43,8 @@ SETTINGS = {
     "ratings_mapping": {
         "selected": {"stars": 2, "color": "Verde"},
         "highlighted": {"stars": 3, "color": "Azul"},
-        "alternative": {"stars": 1, "color": ""},
-        "recommended": {"stars": 1, "color": "Amarillo"},
+        "alternative": {"stars": 0, "color": ""},
+        "recommended": {"stars": 2, "color": "Amarillo"},
         "blurry": {"stars": 0, "color": "Rojo"},
         "closed_eyes": {"stars": 0, "color": ""},
         "duplicates": {"stars": 0, "color": ""},
@@ -161,7 +161,7 @@ def test_trim_excess_to_target():
     alternatives = [r for r in results if r["label"] == "alternative"]
     assert len(alternatives) > 0
     for alt in alternatives:
-        assert alt["stars"] == 1
+        assert alt["stars"] == 0
         assert any("cuota" in reason.lower() for reason in alt["reasons"])
 
     assert res_map["IMG_0000.jpg"]["label"] in ("selected", "highlighted")

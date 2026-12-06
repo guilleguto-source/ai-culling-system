@@ -14,7 +14,9 @@ EVENT_PRESETS: Dict[str, Dict[str, Any]] = {
         "prioritize_eyes": True,
         "coverture_strict": True,
         "safety_cap": 0.35,
-        "default_selectivity": "standard"
+        "default_selectivity": "standard",
+        "min_burst_survivors": 2,
+        "max_burst_survivors": 3
     },
     "kids_party": {
         "label": "🎂 Fiesta Infantil / Cumpleaños",

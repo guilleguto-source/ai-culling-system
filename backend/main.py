@@ -4,6 +4,7 @@ Orquestador modularizado que monta los routers REST consumidos por el proceso pr
 """
 import os
 import re
+import hmac
 import logging
 import numpy as np
 
@@ -31,6 +32,8 @@ app.add_middleware(
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "app://-",
+        "file://",
+        "null",
     ],
     allow_credentials=True,
     allow_methods=["*"],
@@ -45,20 +48,26 @@ async def security_middleware(request: Request, call_next):
     # 1. Validar Origin si está presente
     origin = request.headers.get("origin")
     if origin:
-        allowed_prefixes = (
-            "http://localhost", "http://127.0.0.1", "app://", "file://"
+        is_allowed = (
+            re.fullmatch(ALLOWED_ORIGIN_REGEX, origin) is not None
+            or origin in ("app://-", "file://", "null")
+            or origin.startswith("app://")
+            or origin.startswith("file://")
         )
-        if not any(origin.startswith(prefix) for prefix in allowed_prefixes):
+        if not is_allowed:
             return JSONResponse(
                 status_code=status.HTTP_403_FORBIDDEN,
                 content={"detail": "Origen no permitido"}
             )
 
+    if request.method == "OPTIONS":
+        return await call_next(request)
+
     # 2. Si GUTOFLOW_API_TOKEN está activo en el proceso (Electron), validar token
     if api_token and request.url.path not in ("/health", "/docs", "/openapi.json"):
-        token_hdr = request.headers.get("x-api-token")
-        token_qry = request.query_params.get("token")
-        if token_hdr != api_token and token_qry != api_token:
+        token_hdr = request.headers.get("x-api-token") or ""
+        token_qry = request.query_params.get("token") or ""
+        if not (hmac.compare_digest(token_hdr, api_token) or hmac.compare_digest(token_qry, api_token)):
             return JSONResponse(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 content={"detail": "No autorizado: token inválido o ausente"}

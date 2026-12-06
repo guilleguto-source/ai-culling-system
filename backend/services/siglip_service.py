@@ -4,12 +4,9 @@ Produce vectores de 768 dimensiones L2-normalizados para evaluación estética
 y entrenamiento del Taste Model. Reemplaza a CLIP ViT-B/32 con un salto
 sustancial en representación de detalle, color, composición e iluminación.
 """
-import os
-import ssl
 import hashlib
 import logging
 from pathlib import Path
-import cv2
 import numpy as np
 from PIL import Image
 

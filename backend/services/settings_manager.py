@@ -20,14 +20,15 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     # Rojo = descarte real (se borra): pérdida total, o la peor de la ráfaga
     # (más ojos cerrados que la ganadora). Las duplicadas son fotos BUENAS que
     # solo perdieron su grupo → sin marcar, para no ensuciar Lightroom.
-    "settings_version": 7,
+    "settings_version": 8,
     "ratings_mapping": {
         "selected": {"stars": 2, "color": "Verde", "flag": "pick"},
         "highlighted": {"stars": 3, "color": "Azul", "flag": "pick"},
-        "recommended": {"stars": 1, "color": "Amarillo", "flag": "pick"},
+        "recommended": {"stars": 2, "color": "Amarillo", "flag": "pick"},
         "blurry": {"stars": 0, "color": "Rojo", "flag": "reject"},
         "closed_eyes": {"stars": 0, "color": "", "flag": "none"},
         "duplicates": {"stars": 0, "color": "", "flag": "none"},
+        "alternative": {"stars": 0, "color": "", "flag": "none"},
     },
     "selection_preferences": {
         "selectivity_target": "few",      # "few" | "standard" | "more"
@@ -180,6 +181,16 @@ def load_settings() -> dict[str, Any]:
                 "shadows_threshold": 0.10,
             })
             data["settings_version"] = 7
+            save_settings(data)
+        # Migración v8: eliminación estricta de 1 estrella. Solo 2★ y 3★ para elegidas, 0★ para descartes.
+        if data.get("settings_version", 1) < 8 and "ratings_mapping" in data:
+            rm = data["ratings_mapping"]
+            if rm.get("recommended", {}).get("stars") == 1:
+                rm["recommended"]["stars"] = 2
+            for label in ("blurry", "closed_eyes", "duplicates", "alternative"):
+                if label in rm and rm[label].get("stars", 0) == 1:
+                    rm[label]["stars"] = 0
+            data["settings_version"] = 8
             save_settings(data)
         # Merge con defaults para garantizar que nuevas claves estén presentes
         merged = _deep_merge(DEFAULT_SETTINGS, data)

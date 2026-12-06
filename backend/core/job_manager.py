@@ -254,6 +254,11 @@ class JobManager:
                 copy.deepcopy(self._state["stats"]),
             )
 
+    def update_results(self, results: list[dict[str, Any]]):
+        """Persiste resultados mutados de forma thread-safe."""
+        with self._lock:
+            self._state["results"] = results
+
     # --- Cache de miniaturas en RAM ---
 
     def set_thumbnail(self, path: str, data: bytes, size: str = "ui"):

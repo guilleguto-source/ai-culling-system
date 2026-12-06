@@ -169,19 +169,21 @@ def cluster_images(
                     if combined <= epsilon_hash:
                         union(i, j)
 
-        # 2. Comparar fotos sin timestamp (o 0) con el grupo
-        for i in no_time:
-            h_i = hash_bits[i]
-            for j in indices:
-                if i != j:
+        # 2. Comparar fotos sin timestamp (o 0) con el grupo (vectorizado)
+        if no_time and indices:
+            group_hashes = np.stack([hash_bits[idx] for idx in indices])
+            for i in no_time:
+                dists = np.count_nonzero(group_hashes != hash_bits[i], axis=1)
+                for pos in np.flatnonzero(dists <= epsilon_hash):
+                    j = indices[int(pos)]
+                    if i == j:
+                        continue
                     if face_counts is not None:
                         fc_i = face_counts[i]
                         fc_j = face_counts[j]
                         if fc_i != fc_j and (fc_i > 0 or fc_j > 0):
                             continue
-                    h_dist = int(np.sum(h_i != hash_bits[j]))
-                    if h_dist <= epsilon_hash:
-                        union(i, j)
+                    union(i, j)
 
     # Construir clusters a partir de las raíces de Union-Find
     clusters_dict: dict[int, list[int]] = {}
@@ -267,25 +269,32 @@ def find_exact_duplicates(
     if any(t > 0 for t in timestamps):
         indices.sort(key=lambda idx: (timestamps[idx] if timestamps[idx] > 0 else float("inf"), idx))
 
+    all_hashes = np.stack(hash_bits) if n > 0 else np.empty((0, 64), dtype=np.uint8)
+    ordered_hashes = all_hashes[indices] if n > 0 else all_hashes
+
     for k in range(len(indices)):
         i = indices[k]
-        if i in duplicates_map:
+        if i in duplicates_map or k + 1 >= len(indices):
             continue
-        h_i = hash_bits[i]
+        h_i = ordered_hashes[k]
         t_i = timestamps[i]
 
-        for m in range(k + 1, len(indices)):
-            j = indices[m]
-            if j in duplicates_map:
-                continue
-
-            t_j = timestamps[j]
-            if t_i > 0 and t_j > 0 and (t_j - t_i) > max_time_gap_seconds:
-                break
-
-            h_dist = int(np.sum(h_i != hash_bits[j]))
-            if h_dist <= max_hamming_distance:
-                duplicates_map[j] = i
+        if t_i > 0:
+            for m in range(k + 1, len(indices)):
+                j = indices[m]
+                if j in duplicates_map:
+                    continue
+                t_j = timestamps[j]
+                if t_j > 0 and (t_j - t_i) > max_time_gap_seconds:
+                    break
+                if int(np.count_nonzero(h_i != ordered_hashes[m])) <= max_hamming_distance:
+                    duplicates_map[j] = i
+        else:
+            dists = np.count_nonzero(ordered_hashes[k + 1:] != h_i, axis=1)
+            for rel_m in np.flatnonzero(dists <= max_hamming_distance):
+                j = indices[k + 1 + int(rel_m)]
+                if j not in duplicates_map:
+                    duplicates_map[j] = i
 
     return duplicates_map
 

@@ -435,8 +435,10 @@ export const apiClient = {
   getPreviewUrl: (path: string, conEdicion: boolean = true) =>
     appendTokenParam(`${BACKEND_URL}/preview?path=${encodeURIComponent(path)}&con_edicion=${conEdicion}`),
 
-  getStorylineUrl: (medoidThumb: string) =>
-    medoidThumb.startsWith('http') ? medoidThumb : `${BACKEND_URL}${medoidThumb.startsWith('/') ? '' : '/'}${medoidThumb}`,
+  getStorylineUrl: (medoidThumb: string) => {
+    const url = medoidThumb.startsWith('http') ? medoidThumb : `${BACKEND_URL}${medoidThumb.startsWith('/') ? '' : '/'}${medoidThumb}`;
+    return appendTokenParam(url);
+  },
 
   getFaceCropUrl: (path: string, bbox: number[], size: number = 256) => {
     const [x, y, w, h] = bbox;
@@ -485,6 +487,6 @@ export const apiClient = {
       body: JSON.stringify({ model_ids: modelIds })
     }),
 
-  getModelDownloadStreamUrl: () => `${BACKEND_URL}/setup/download/stream`
+  getModelDownloadStreamUrl: () => appendTokenParam(`${BACKEND_URL}/setup/download/stream`)
 };
 

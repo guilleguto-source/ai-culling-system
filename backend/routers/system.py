@@ -97,7 +97,7 @@ def profiles_save(data: ProfileRequest):
     from services.workflow_profiles import save_profile
     settings = load_settings()
     try:
-        return save_profile(data.nombre, settings.get("preferences", {}))
+        return save_profile(data.nombre, settings.get("selection_preferences", {}))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -109,7 +109,7 @@ def profiles_apply(data: ProfileRequest):
     from services.settings_manager import save_settings
     settings = load_settings()
     try:
-        settings["preferences"] = apply_profile(data.nombre, settings.get("preferences", {}))
+        settings["selection_preferences"] = apply_profile(data.nombre, settings.get("selection_preferences", {}))
     except KeyError as e:
         raise HTTPException(status_code=404, detail=str(e))
     save_settings(settings)

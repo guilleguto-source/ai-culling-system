@@ -6,6 +6,9 @@ from typing import Optional, List
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from PIL import Image
 import io
+import logging
+
+logger = logging.getLogger(__name__)
 
 from core.job_manager import job_manager
 from services.thumbnail_store import get_thumbnail_cache_paths
@@ -52,10 +55,10 @@ def export_previews(req: ExportPreviewsRequest):
         all_paths = [str(f) for f in input_path.rglob("*") if f.is_file() and f.suffix.lower() in valid_extensions]
         
         if req.filter_mode == 'selected':
-            results = job_manager.get_results()
+            _, results, _ = job_manager.get_results()
             if not results:
                 raise HTTPException(status_code=400, detail="No hay resultados en memoria para filtrar por seleccionadas. Usa 'Exportar Todas'.")
-            valid_paths = {r.path for r in results if r.label in ('selected', 'highlighted')}
+            valid_paths = {r["path"] for r in results if r.get("label") in ('selected', 'highlighted') and r.get("path")}
             paths_to_process = [p for p in all_paths if p in valid_paths]
         else:
             paths_to_process = all_paths
@@ -129,7 +132,15 @@ def import_selection(req: ImportSelectionRequest):
     else:
         paths_to_check = [str(f) for f in base_path.rglob("*") if f.is_file() and f.suffix.lower() in valid_extensions]
 
-    target_files = [p for p in paths_to_check if Path(p).stem.lower() in target_stems]
+    raw_targets = [p for p in paths_to_check if Path(p).stem.lower() in target_stems]
+    target_files = []
+    seen_target_stems = set()
+    for p in raw_targets:
+        po = Path(p)
+        key = (str(po.parent).lower(), po.stem.lower())
+        if key not in seen_target_stems:
+            seen_target_stems.add(key)
+            target_files.append(p)
     updated_count = 0
     promoted_labels = {}
 
@@ -148,15 +159,14 @@ def import_selection(req: ImportSelectionRequest):
     if not preset_data:
         try:
             from services.settings_manager import load_settings
-            from services.app_paths import get_models_dir
             settings = load_settings()
-            default_preset = settings.get("pre_edit", {}).get("preset")
+            default_preset = settings.get("selection_preferences", {}).get("pre_edit", {}).get("preset_path", "")
             if default_preset:
-                p_file = get_models_dir().parent / "models" / "presets" / default_preset
+                p_file = Path(default_preset)
                 if p_file.exists():
                     preset_data = load_preset(str(p_file))
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning(f"No se pudo cargar preset por defecto: {e}")
 
     # Si hay fotos sin develop precalculado en el snapshot, intentar derivar de la DB de análisis
     conn = None
@@ -191,7 +201,7 @@ def import_selection(req: ImportSelectionRequest):
             except Exception:
                 pass
 
-    def _update_single(file_str: str) -> tuple[str, bool]:
+    def _update_single(file_str: str) -> tuple[list[str], bool]:
         try:
             dev = snapshot_develops.get(file_str)
             crp = snapshot_crops.get(file_str)
@@ -206,6 +216,7 @@ def import_selection(req: ImportSelectionRequest):
                 develop=dev,
                 preset=preset_data,
             )
+            written = [file_str] if ok else []
 
             # Sincronizar par RAW + JPG si existe
             p_obj = Path(file_str)
@@ -216,43 +227,46 @@ def import_selection(req: ImportSelectionRequest):
                     if raw_p.exists():
                         paired_candidates.append(str(raw_p))
                     raw_u = p_obj.with_suffix(raw_ext.upper())
-                    if raw_u.exists():
+                    if raw_u.exists() and str(raw_u) not in paired_candidates:
                         paired_candidates.append(str(raw_u))
             elif p_obj.suffix.lower() in {".cr3", ".cr2", ".arw", ".nef", ".dng", ".raf", ".orf"}:
                 for jpg_ext in (".jpg", ".jpeg", ".JPG", ".JPEG"):
                     jpg_p = p_obj.with_suffix(jpg_ext)
-                    if jpg_p.exists():
+                    if jpg_p.exists() and str(jpg_p) not in paired_candidates:
                         paired_candidates.append(str(jpg_p))
 
             for paired in paired_candidates:
                 try:
-                    write_xmp(
+                    pair_ok = write_xmp(
                         image_path=paired,
                         label="selected",
                         stars=4,
                         color="Red",
                         flag="pick",
                         overwrite=True,
-                        crop=crp,
-                        develop=dev,
+                        crop=snapshot_crops.get(paired, crp),
+                        develop=snapshot_develops.get(paired, dev),
                         preset=preset_data,
                     )
-                except Exception:
-                    pass
+                    if pair_ok:
+                        written.append(paired)
+                except Exception as pair_err:
+                    logger.warning(f"Error sincronizando XMP de pareja {paired}: {pair_err}")
 
-            return file_str, ok
+            return written, ok
         except Exception as e:
-            print(f"Error updating XMP for {Path(file_str).name}: {e}")
-            return file_str, False
+            logger.error(f"Error updating XMP for {Path(file_str).name}: {e}")
+            return [], False
 
     if target_files:
         with ThreadPoolExecutor(max_workers=6) as executor:
             futures = [executor.submit(_update_single, p) for p in target_files]
             for fut in as_completed(futures):
-                file_str, ok = fut.result()
+                written_paths, ok = fut.result()
                 if ok:
-                    promoted_labels[file_str] = "selected"
-                    updated_count += 1
+                    for wp in written_paths:
+                        promoted_labels[wp] = "selected"
+                    updated_count += len(written_paths)
                 
     if promoted_labels and snapshot:
         snapshot["items"].update(promoted_labels)
@@ -392,11 +406,11 @@ def apply_batch_metadata_endpoint(req: ApplyMetadataRequest):
             }
             paths_to_process = [p for p in all_files if p in valid_selected]
         else:
-            results = job_manager.get_results()
+            _, results, _ = job_manager.get_results()
             if results:
                 valid_selected = {
-                    r.path for r in results
-                    if r.label in ("selected", "highlighted") or (getattr(r, "stars", 0) >= 4)
+                    r["path"] for r in results
+                    if r.get("path") and (r.get("label") in ("selected", "highlighted") or (r.get("stars", 0) >= 4))
                 }
                 paths_to_process = [p for p in all_files if p in valid_selected]
             else:

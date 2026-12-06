@@ -124,13 +124,14 @@ def trim_excess_to_target(
     coverage_promoted: set[int] | None = None,
     target_frac: float = 0.35,
     tolerance: float = 0.05,
+    min_survivors_per_cluster: int = 1,
 ) -> tuple[set[int], set[int]]:
     """
     Recorte Fino por Exceso:
     Si la cantidad de fotos seleccionadas supera la cuota objetivo por más de un 5%
-    (target_frac + tolerance), degrada a 1 estrella ('alternative') las fotos de
-    menor valor de ráfagas con múltiples selecciones, asegurando SIEMPRE al menos 1
-    foto por ráfaga (el ganador del cluster nunca se degrada).
+    (target_frac + tolerance), degrada a 'alternative' las fotos de menor valor de
+    ráfagas con múltiples selecciones, asegurando SIEMPRE al menos min_survivors_per_cluster
+    por ráfaga (en bodas: 2 sobrevivientes mínimos si el cluster tiene >=2 fotos).
 
     Protecciones estrictas (nunca se degradan):
     - Singletons (clusters de 1 sola foto)
@@ -161,14 +162,16 @@ def trim_excess_to_target(
 
     protected = vip_set | high_set | cov_set | singleton_set
 
-    # Candidatas: en clusters con >= 2 fotos seleccionadas, todas menos la mejor
+    # Candidatas: en clusters con más fotos que el mínimo requerido,
+    # se protegen las mejores min_keep fotos y solo el resto pueden ser candidatas.
     candidates: list[int] = []
     for cluster in clusters:
         in_cluster_sel = [i for i in cluster.image_indices if i in final_selected_set]
-        if len(in_cluster_sel) >= 2:
-            winner = max(in_cluster_sel, key=lambda i: scores.get(i, 0.0))
-            for i in in_cluster_sel:
-                if i != winner and i not in protected:
+        min_keep = min(len(in_cluster_sel), min_survivors_per_cluster)
+        if len(in_cluster_sel) > min_keep:
+            sel_sorted = sorted(in_cluster_sel, key=lambda i: scores.get(i, 0.0), reverse=True)
+            for i in sel_sorted[min_keep:]:
+                if i not in protected:
                     candidates.append(i)
 
     # Ordenar candidatas de menor a mayor score (peores primero)
@@ -182,7 +185,7 @@ def trim_excess_to_target(
             break
 
     logger.info(
-        f"[Trim] Se degradaron {len(demoted_to_alternative)} fotos de ráfaga a alternativa (1★). "
+        f"[Trim] Se degradaron {len(demoted_to_alternative)} fotos de ráfaga a alternativa (0★). "
         f"Selección final ajustada: {len(final_selected_set - demoted_to_alternative)} fotos."
     )
 
@@ -259,6 +262,7 @@ def apply_decision_logic(
         scale = max(0.7, min(1.4, global_median / ch_median))
         return raw_score * scale
 
+    is_wedding = (prefs.get("event_type") == "wedding")
     primary_reps = []
     secondary_reps = []
 
@@ -274,21 +278,54 @@ def apply_decision_logic(
         # ★ Supervivencia Obligatoria: el mejor de cada cluster SIEMPRE entra
         primary_reps.append(rep)
 
-        # Orientación alternativa dentro del mismo cluster (horizontal/vertical)
-        rep_is_horiz = _is_horizontal(rep)
-        opp_orientation = [i for i in valid_in_cluster if i != rep and _is_horizontal(i) != rep_is_horiz]
-        if opp_orientation:
-            best_opp = max(opp_orientation, key=lambda i: _get_norm_score(i))
-            if _get_norm_score(best_opp) >= threshold:
-                secondary_reps.append(best_opp)
+        if is_wedding:
+            # En bodas: garantizar entre 2 y 3 fotos por ráfaga (si hay >=2 fotos válidas)
+            if len(valid_in_cluster) == 2:
+                other = [i for i in valid_in_cluster if i != rep][0]
+                secondary_reps.append(other)
+            elif len(valid_in_cluster) >= 3:
+                remaining = [i for i in valid_in_cluster if i != rep]
+                rep_is_horiz = _is_horizontal(rep)
+                opp_orientation = [i for i in remaining if _is_horizontal(i) != rep_is_horiz]
 
-        # En modo indulgente ("more"), permitir variación adicional con alta calidad
-        if level == "more":
-            same_orientation = [i for i in valid_in_cluster if i != rep and _is_horizontal(i) == rep_is_horiz]
-            if same_orientation:
-                best_same = max(same_orientation, key=lambda i: _get_norm_score(i))
-                if _get_norm_score(best_same) >= threshold * 1.15:
-                    secondary_reps.append(best_same)
+                second_pick = None
+                if opp_orientation:
+                    best_opp = max(opp_orientation, key=lambda i: _get_norm_score(i))
+                    if _get_norm_score(best_opp) >= threshold * 0.9:
+                        second_pick = best_opp
+
+                if second_pick is None:
+                    second_pick = max(remaining, key=lambda i: _get_norm_score(i))
+
+                secondary_reps.append(second_pick)
+
+                # Tercera foto si el cluster tiene al menos 3 y la 3ra cumple calidad mínima
+                third_candidates = [i for i in remaining if i != second_pick]
+                if third_candidates:
+                    third_pick = max(third_candidates, key=lambda i: _get_norm_score(i))
+                    is_exact_dup = (
+                        (exact_duplicates and third_pick in exact_duplicates) or
+                        (exact_duplicates and exact_duplicates.get(rep) == third_pick) or
+                        (exact_duplicates and exact_duplicates.get(second_pick) == third_pick)
+                    )
+                    if not is_exact_dup and _get_norm_score(third_pick) >= threshold * 0.85:
+                        secondary_reps.append(third_pick)
+        else:
+            # Orientación alternativa dentro del mismo cluster (horizontal/vertical)
+            rep_is_horiz = _is_horizontal(rep)
+            opp_orientation = [i for i in valid_in_cluster if i != rep and _is_horizontal(i) != rep_is_horiz]
+            if opp_orientation:
+                best_opp = max(opp_orientation, key=lambda i: _get_norm_score(i))
+                if _get_norm_score(best_opp) >= threshold:
+                    secondary_reps.append(best_opp)
+
+            # En modo indulgente ("more"), permitir variación adicional con alta calidad
+            if level == "more":
+                same_orientation = [i for i in valid_in_cluster if i != rep and _is_horizontal(i) == rep_is_horiz]
+                if same_orientation:
+                    best_same = max(same_orientation, key=lambda i: _get_norm_score(i))
+                    if _get_norm_score(best_same) >= threshold * 1.15:
+                        secondary_reps.append(best_same)
 
     final_selected_set = set(primary_reps) | set(secondary_reps)
 
@@ -313,6 +350,7 @@ def apply_decision_logic(
         coverage_promoted=None,
         target_frac=target_frac,
         tolerance=0.05,
+        min_survivors_per_cluster=2 if is_wedding else 1,
     )
 
     demoted = set(i for c in clusters for i in c.image_indices if _selectable(i) and i not in final_selected_set and i not in alternatives_set)
@@ -348,22 +386,26 @@ def apply_decision_logic(
                 stars = 0
             elif is_trash and prefs.get("detect_blurry", True):
                 label = "blurry"
-                stars = ratings_map.get("blurry", {}).get("stars", 1)
+                stars = ratings_map.get("blurry", {}).get("stars", 0)
             elif has_closed and idx not in final_selected_set and idx not in alternatives_set:
                 label = "closed_eyes"
-                stars = ratings_map.get("closed_eyes", {}).get("stars", 1)
+                stars = ratings_map.get("closed_eyes", {}).get("stars", 0)
             elif idx in highlights:
                 label = "highlighted"
-                stars = ratings_map.get("highlighted", {}).get("stars", 5)
+                stars = ratings_map.get("highlighted", {}).get("stars", 3)
             elif idx in final_selected_set:
                 label = "selected"
-                stars = ratings_map.get("selected", {}).get("stars", 4)
+                stars = ratings_map.get("selected", {}).get("stars", 2)
             elif idx in alternatives_set:
                 label = "alternative"
-                stars = ratings_map.get("alternative", {}).get("stars", 1)
+                stars = ratings_map.get("alternative", {}).get("stars", 0)
             else:
                 label = "duplicates"
                 stars = ratings_map.get("duplicates", {}).get("stars", 0)
+
+            # Garantía absoluta: Erradicación estricta de 1 estrella.
+            if stars == 1:
+                stars = 2 if label in ("selected", "highlighted", "recommended") else 0
 
             crop_dict = None
             if label in ("selected", "highlighted") and auto_crop_level in LEVEL_LIMITS:
@@ -419,7 +461,8 @@ def apply_decision_logic(
                 exact_duplicates=exact_duplicates,
             )
             if idx in alternatives_set:
-                photo_reasons.append("⚠ Reducida a alternativa (1★): cuota del nivel alcanzada (asegurando 1 por ráfaga)")
+                surv_desc = "2-3" if is_wedding else "1"
+                photo_reasons.append(f"⚠ Reducida a alternativa: cuota del nivel alcanzada (asegurando {surv_desc} por ráfaga)")
             elif idx in vip_photo_indices and idx in final_selected_set:
                 photo_reasons.append("★ Protagonista VIP del evento")
 
@@ -464,5 +507,10 @@ def apply_decision_logic(
                 "error": record.error,
                 "chapter_id": chapter_map.get(idx, "capitulo_0") if chapter_map else "capitulo_0",
             })
+
+    # Verificación final de integridad de calificaciones
+    for r in results:
+        if r.get("stars") == 1:
+            r["stars"] = 2 if r.get("label") in ("selected", "highlighted", "recommended") else 0
 
     return results, demoted, final_selected, highlights

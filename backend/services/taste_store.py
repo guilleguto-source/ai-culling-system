@@ -3,6 +3,7 @@ taste_store.py — Almacén persistente de ejemplos de gusto del usuario.
 Cada ejemplo es un embedding visual + label (+1 elegida / -1 rechazada),
 con su origen (duelo o corrección en Lightroom) para trazabilidad.
 """
+from contextlib import closing
 import logging
 import sqlite3
 from datetime import datetime, timezone
@@ -69,20 +70,21 @@ class TasteStore:
         model_version: str = "",
     ) -> None:
         vec = np.asarray(embedding, dtype=np.float32)
-        with self._conn() as conn:
-            conn.execute(
-                "INSERT INTO examples (embedding, label, source, event_dir, created_at, embedding_dim, model_version) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (
-                    vec.tobytes(),
-                    int(label),
-                    source,
-                    event_dir,
-                    datetime.now(timezone.utc).isoformat(),
-                    vec.shape[0],
-                    model_version,
-                ),
-            )
+        with closing(self._conn()) as conn:
+            with conn:
+                conn.execute(
+                    "INSERT INTO examples (embedding, label, source, event_dir, created_at, embedding_dim, model_version) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        vec.tobytes(),
+                        int(label),
+                        source,
+                        event_dir,
+                        datetime.now(timezone.utc).isoformat(),
+                        vec.shape[0],
+                        model_version,
+                    ),
+                )
 
     def load_examples(
         self, embedding_dim: int, model_version: str
@@ -91,7 +93,7 @@ class TasteStore:
         Carga (X, y) con solo los ejemplos compatibles con el modelo de
         embeddings actual. Los incompatibles se conservan pero no se usan.
         """
-        with self._conn() as conn:
+        with closing(self._conn()) as conn:
             rows = conn.execute(
                 "SELECT embedding, label FROM examples "
                 "WHERE embedding_dim = ? AND model_version = ? ORDER BY id",
@@ -104,7 +106,7 @@ class TasteStore:
         return X, y
 
     def count(self, embedding_dim: int, model_version: str) -> int:
-        with self._conn() as conn:
+        with closing(self._conn()) as conn:
             (n,) = conn.execute(
                 "SELECT COUNT(*) FROM examples WHERE embedding_dim = ? AND model_version = ?",
                 (embedding_dim, model_version),

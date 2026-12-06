@@ -15,6 +15,24 @@ def test_s1_security_cors_and_origin():
     response = client.get("/health", headers={"origin": "http://localhost:5173"})
     assert response.status_code == 200
 
+    # Bypass por prefijo (localhost.evil.com) debe ser rechazado
+    res_prefix_bypass = client.get("/health", headers={"origin": "http://localhost.evil.com"})
+    assert res_prefix_bypass.status_code == 403
+
+
+def test_s1_preflight_options_with_token(monkeypatch):
+    monkeypatch.setenv("GUTOFLOW_API_TOKEN", "supersecret123")
+    res_opt = client.options(
+        "/status",
+        headers={
+            "origin": "http://localhost:5173",
+            "access-control-request-method": "GET",
+            "access-control-request-headers": "x-api-token",
+        },
+    )
+    assert res_opt.status_code == 200
+    assert res_opt.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
 def test_s1_api_token_verification(monkeypatch):
     monkeypatch.setenv("GUTOFLOW_API_TOKEN", "supersecret123")
     

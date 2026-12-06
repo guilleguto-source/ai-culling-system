@@ -22,7 +22,6 @@ import numpy as np
 from PIL import Image, ImageOps
 
 from services.app_paths import get_models_dir
-from services.person_detector import detect_persons
 
 MODELS_DIR = get_models_dir()
 YUNET_PATH = MODELS_DIR / "yunet.onnx"

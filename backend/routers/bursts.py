@@ -122,34 +122,38 @@ def get_burst_face_crops(cluster_id: int, directory: str | None = None):
     conn = init_store(dir_path) if dir_path else None
 
     cluster_faces = []
-    for r in photos:
-        p_path = r["path"]
-        analysis = None
-        if conn:
-            analysis = load_analysis(conn, p_path, _safe_getmtime(p_path))
+    try:
+        for r in photos:
+            p_path = r["path"]
+            analysis = None
+            if conn:
+                analysis = load_analysis(conn, p_path, _safe_getmtime(p_path))
 
-        if not analysis or not analysis.face_bboxes:
-            continue
+            if not analysis or not analysis.face_bboxes:
+                continue
 
-        for f_idx, bbox in enumerate(analysis.face_bboxes):
-            attrs = analysis.face_attrs[f_idx] if f_idx < len(analysis.face_attrs) else {}
-            if analysis.face_identities and f_idx < len(analysis.face_identities):
-                ident = f"persona_{analysis.face_identities[f_idx]}"
-            else:
-                ident = f"persona_{f_idx}"
+            for f_idx, bbox in enumerate(analysis.face_bboxes):
+                attrs = analysis.face_attrs[f_idx] if f_idx < len(analysis.face_attrs) else {}
+                if analysis.face_identities and f_idx < len(analysis.face_identities):
+                    ident = f"persona_{analysis.face_identities[f_idx]}"
+                else:
+                    ident = f"persona_{f_idx}"
 
-            cluster_faces.append({
-                "person_id": ident,
-                "photo_path": p_path,
-                "face_index": f_idx,
-                "face_bbox": bbox,
-                "is_representative": bool(r.get("is_cluster_representative")),
-                "score": round(float(r.get("score", 0.0)), 2),
-                "is_eyes_open": attrs.get("eyes", "abiertos") == "abiertos" if isinstance(attrs, dict) else True,
-                "is_smiling": attrs.get("expression", "") == "sonrisa" if isinstance(attrs, dict) else False,
-                "is_looking_at_camera": attrs.get("gaze", "camara") == "camara" if isinstance(attrs, dict) else True,
-                "blur_score": round(float(analysis.blur_score or 0.0), 1),
-            })
+                cluster_faces.append({
+                    "person_id": ident,
+                    "photo_path": p_path,
+                    "face_index": f_idx,
+                    "face_bbox": bbox,
+                    "is_representative": bool(r.get("is_cluster_representative")),
+                    "score": round(float(r.get("score", 0.0)), 2),
+                    "is_eyes_open": attrs.get("eyes", "abiertos") == "abiertos" if isinstance(attrs, dict) else True,
+                    "is_smiling": attrs.get("expression", "") == "sonrisa" if isinstance(attrs, dict) else False,
+                    "is_looking_at_camera": attrs.get("gaze", "camara") == "camara" if isinstance(attrs, dict) else True,
+                    "blur_score": round(float(analysis.blur_score or 0.0), 1),
+                })
+    finally:
+        if conn is not None:
+            conn.close()
 
     people_map: dict[str, list[dict]] = {}
     for cf in cluster_faces:
@@ -168,7 +172,13 @@ def get_burst_face_crops(cluster_id: int, directory: str | None = None):
 @router.get("/bursts/face_crop_img")
 def get_face_crop_img(path: str, x: int, y: int, w: int, h: int, size: int = 256):
     """Retorna el recorte JPEG centrado en el rostro para la grilla facial."""
+    from services.ingester import SUPPORTED_EXTENSIONS
     from services.calibration import crop_face
+    p = Path(path)
+    if not p.is_file():
+        raise HTTPException(status_code=404, detail="Archivo no encontrado")
+    if p.suffix.lower() not in SUPPORTED_EXTENSIONS:
+        raise HTTPException(status_code=400, detail="Extensión de imagen no soportada")
     jpeg = crop_face(path, [x, y, w, h], out_size=size, mark=False)
     if jpeg is None:
         raise HTTPException(status_code=404, detail="No se pudo recortar la cara")

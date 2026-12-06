@@ -1,9 +1,5 @@
 import cv2
 import numpy as np
-import json
-from pathlib import Path
-from PIL import Image
-import io
 from services.analysis import PhotoAnalysis
 
 def get_max_focus_block(img_rgb: np.ndarray, grid: int = 5) -> tuple[int, int, int, int]:

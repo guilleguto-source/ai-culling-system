@@ -103,6 +103,7 @@ export async function startBackend() {
   if (healthInterval) clearInterval(healthInterval);
   healthInterval = setInterval(() => {
     const req = http.get(`${BACKEND_URL}/health`, { headers: { 'X-API-Token': BACKEND_TOKEN } }, (res) => {
+      res.resume();
       if (res.statusCode === 200) {
         if (backendStatus !== 'running') {
           setBackendStatus('running');
@@ -134,7 +135,27 @@ export async function stopBackend(): Promise<void> {
 
   return new Promise((resolve) => {
     const pid = pyProcess ? pyProcess.pid : undefined;
-    const postData = '';
+    const finishStop = () => {
+      setBackendStatus('stopped');
+      pyProcess = null;
+      resolve();
+    };
+    const killTree = (ctx: string) => {
+      if (pid) {
+        kill(pid, 'SIGKILL', (killErr) => {
+          if (killErr) {
+            console.error(`tree-kill error on ${ctx}: ${killErr}`);
+          }
+          finishStop();
+        });
+      } else {
+        if (pyProcess) {
+          pyProcess.kill('SIGKILL');
+        }
+        finishStop();
+      }
+    };
+
     const req = http.request(
       {
         hostname: '127.0.0.1',
@@ -142,89 +163,41 @@ export async function stopBackend(): Promise<void> {
         path: '/shutdown',
         method: 'POST',
         headers: {
-          'Content-Length': Buffer.byteLength(postData),
+          'Content-Length': 0,
           'X-API-Token': BACKEND_TOKEN
         }
       },
       (res) => {
+        res.resume();
         console.log(`Shutdown response status: ${res.statusCode}`);
-        if (pid) {
-          kill(pid, 'SIGKILL', (killErr) => {
-            if (killErr) {
-              console.error(`tree-kill error on shutdown: ${killErr}`);
-            }
-            setBackendStatus('stopped');
-            pyProcess = null;
-            resolve();
-          });
-        } else {
-          setBackendStatus('stopped');
-          pyProcess = null;
-          resolve();
-        }
+        killTree('shutdown');
       }
     );
 
     req.on('error', (err) => {
       console.error('Failed to trigger shutdown endpoint, killing process tree...', err);
-      if (pid) {
-        kill(pid, 'SIGKILL', (killErr) => {
-          if (killErr) {
-            console.error(`tree-kill error on fallback: ${killErr}`);
-          }
-          setBackendStatus('stopped');
-          pyProcess = null;
-          resolve();
-        });
-      } else {
-        if (pyProcess) {
-          pyProcess.kill('SIGKILL');
-        }
-        setBackendStatus('stopped');
-        pyProcess = null;
-        resolve();
-      }
+      killTree('fallback');
     });
 
-    req.write(postData);
     req.end();
   });
 }
 
-function makeGetRequest(endpoint: string): Promise<any> {
+function requestBackend<T = any>(method: 'GET' | 'POST', endpoint: string, payload?: unknown): Promise<T> {
   return new Promise((resolve, reject) => {
-    http.get(`${BACKEND_URL}${endpoint}`, { headers: { 'X-API-Token': BACKEND_TOKEN } }, (res) => {
-      let data = '';
-      res.on('data', (chunk) => data += chunk);
-      res.on('end', () => {
-        try {
-          resolve(JSON.parse(data));
-        } catch (e) {
-          reject(e);
-        }
-      });
-    }).on('error', (err) => reject(err));
-  });
-}
-
-function makePostRequest(endpoint: string, payload: any): Promise<any> {
-  return new Promise((resolve, reject) => {
-    const postData = JSON.stringify(payload);
+    const body = payload !== undefined ? JSON.stringify(payload) : undefined;
+    const headers: http.OutgoingHttpHeaders = { 'X-API-Token': BACKEND_TOKEN };
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      headers['Content-Length'] = Buffer.byteLength(body);
+    }
     const req = http.request(
-      {
-        hostname: '127.0.0.1',
-        port: BACKEND_PORT,
-        path: endpoint,
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Content-Length': Buffer.byteLength(postData),
-          'X-API-Token': BACKEND_TOKEN
-        }
-      },
+      { hostname: '127.0.0.1', port: BACKEND_PORT, path: endpoint, method, headers },
       (res) => {
         let data = '';
-        res.on('data', (chunk) => data += chunk);
+        res.on('data', (chunk) => {
+          data += chunk;
+        });
         res.on('end', () => {
           try {
             resolve(JSON.parse(data));
@@ -234,11 +207,16 @@ function makePostRequest(endpoint: string, payload: any): Promise<any> {
         });
       }
     );
-    req.on('error', (err) => reject(err));
-    req.write(postData);
+    req.on('error', reject);
+    if (body !== undefined) {
+      req.write(body);
+    }
     req.end();
   });
 }
+
+const makeGetRequest = (endpoint: string) => requestBackend('GET', endpoint);
+const makePostRequest = (endpoint: string, payload: unknown) => requestBackend('POST', endpoint, payload);
 
 export function setupBackendIpc() {
   ipcMain.handle('backend:token', () => BACKEND_TOKEN);

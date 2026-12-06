@@ -13,7 +13,9 @@ para que coincidan con el "Conjunto de etiquetas de color" del Lightroom del usu
 import logging
 import os
 from pathlib import Path
+import threading
 import time
+import uuid
 
 from lxml import etree
 
@@ -364,7 +366,9 @@ def _atomic_write(target_path: Path, data: bytes, retries: int = 3, retry_delay:
     (os.replace) hacia el archivo de destino. Incluye reintentos ante bloqueos o cortes de red SMB/NAS.
     Garantiza que el archivo de destino nunca quede a medias o corrupto.
     """
-    tmp_path = target_path.with_name(f"{target_path.name}.{os.getpid()}_{int(time.time() * 1000)}.tmp")
+    tmp_path = target_path.with_name(
+        f"{target_path.name}.{os.getpid()}_{threading.get_ident()}_{uuid.uuid4().hex[:8]}.tmp"
+    )
     last_err = None
     for attempt in range(retries):
         try:
@@ -689,7 +693,9 @@ def export_results_to_xmp(results: list[dict], ratings_mapping: dict,
                         "w": bw / w_img,
                         "h": bh / h_img,
                     })
-        stars_val = mapping.get("stars", 0)
+        stars_val = result.get("stars") if result.get("stars") is not None else mapping.get("stars", 0)
+        if stars_val == 1:
+            stars_val = 2 if label in ("selected", "highlighted", "recommended") else 0
         with_masks = result.get("include_anatomical_masks", True if (f_regions and (stars_val >= 2 or label in ("selected", "highlighted"))) else False)
         ok = write_xmp(
             image_path=result["path"],
@@ -780,7 +786,9 @@ def export_results_to_xmp_generator(results: list[dict], ratings_mapping: dict,
                         "w": bw / w_img,
                         "h": bh / h_img,
                     })
-        stars_val = mapping.get("stars", 0)
+        stars_val = result.get("stars") if result.get("stars") is not None else mapping.get("stars", 0)
+        if stars_val == 1:
+            stars_val = 2 if label in ("selected", "highlighted", "recommended") else 0
         with_masks = result.get("include_anatomical_masks", True if (f_regions and (stars_val >= 2 or label in ("selected", "highlighted"))) else False)
         ok = write_xmp(
             image_path=result["path"],

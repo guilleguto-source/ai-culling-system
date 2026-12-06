@@ -1,12 +1,11 @@
 import logging
 from dataclasses import dataclass, field
 from typing import Any
-import numpy as np
 from services.ingester import ImageRecord
 from services.scene_classifier import classify_scene, compute_saliency_region
 from services.face_assessment import compute_face_sharpness
 from services.technical_quality import evaluate_technical_quality, max_region_sharpness
-from services.aesthetic_assessment import evaluate_aesthetics_fast, evaluate_aesthetics_detailed
+from services.aesthetic_assessment import evaluate_aesthetics_detailed
 from services.pre_edit import measure_luminance, estimate_wb, TARGET_MID
 from services import tonal_rescue
 from services.bw_recommender import compute_bw_recommendation

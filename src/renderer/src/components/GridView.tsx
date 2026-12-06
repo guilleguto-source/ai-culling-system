@@ -18,6 +18,44 @@ const FILTROS: [string, string, (r: any) => boolean][] = [
   ['bw', 'B&N Recomendado', r => Boolean(r.is_bw_candidate || r.diagnostics?.is_bw_candidate)],
 ];
 
+interface VirtuosoGridContext {
+  density: 'compact' | 'normal' | 'large';
+  visibles: any[];
+}
+
+const GridList = forwardRef<HTMLDivElement, any>(({ style, children, context, ...props }: any, ref) => {
+  const d = context?.density ?? 'normal';
+  const minW = d === 'compact' ? '120px' : d === 'normal' ? '180px' : '280px';
+  const gap = d === 'compact' ? 'var(--space-2)' : 'var(--space-3)';
+  return (
+    <div
+      ref={ref}
+      {...props}
+      style={{
+        ...style,
+        display: 'grid',
+        gridTemplateColumns: `repeat(auto-fill, minmax(${minW}, 1fr))`,
+        gap,
+        padding: 'var(--space-4)',
+      }}
+    >
+      {children}
+    </div>
+  );
+});
+
+const GridItem = ({ children, context, ...props }: any) => {
+  const index = props['data-index'];
+  const isHeader = Boolean(context?.visibles?.[index]?.is_header);
+  return (
+    <div {...props} style={{ ...(props.style || {}), gridColumn: isHeader ? '1 / -1' : undefined }}>
+      {children}
+    </div>
+  );
+};
+
+const VIRTUOSO_GRID_COMPONENTS = { List: GridList, Item: GridItem };
+
 interface GridViewProps {
   results: any[];
   selectedPaths?: Set<string>;
@@ -149,7 +187,15 @@ export default function GridView({ results, selectedPaths = new Set(), onSelectP
     return () => clearTimeout(timer);
   }, [searchQuery, results]);
 
-  const countByFilter = (fn: (r: any) => boolean) => results.filter(fn).length;
+  const filterCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const [clave, , fn] of FILTROS) {
+      map[clave] = results ? results.filter(fn).length : 0;
+    }
+    return map;
+  }, [results]);
+
+  const gridContext = useMemo<VirtuosoGridContext>(() => ({ density, visibles }), [density, visibles]);
 
   const handlePhotoClick = (img: any, index: number, e: React.MouseEvent) => {
     setSelectedPhoto(img);
@@ -210,8 +256,8 @@ export default function GridView({ results, selectedPaths = new Set(), onSelectP
           }}
         >
           <div className="flex items-center gap-4" style={{ paddingLeft: '8px' }}>
-            {FILTROS.map(([clave, texto, fn]) => {
-              const count = countByFilter(fn);
+            {FILTROS.map(([clave, texto]) => {
+              const count = filterCounts[clave] ?? 0;
               const isActive = filtro === clave;
               return (
                 <button
@@ -322,39 +368,10 @@ export default function GridView({ results, selectedPaths = new Set(), onSelectP
             <VirtuosoGrid
               style={{ height: '100%', width: '100%' }}
               totalCount={visibles.length}
-            overscan={200}
-            components={{
-              List: forwardRef<HTMLDivElement, any>(({ style, children, ...props }: any, ref) => {
-                const minW = density === 'compact' ? '120px' : density === 'normal' ? '180px' : '280px';
-                const gap = density === 'compact' ? 'var(--space-2)' : 'var(--space-3)';
-                return (
-                  <div
-                    ref={ref}
-                    {...props}
-                    style={{
-                      ...style,
-                      display: 'grid',
-                      gridTemplateColumns: `repeat(auto-fill, minmax(${minW}, 1fr))`,
-                      gap: gap,
-                      padding: 'var(--space-4)',
-                    }}
-                  >
-                    {children}
-                  </div>
-                );
-              }),
-              Item: ({ children, ...props }) => {
-                const index = props['data-index'];
-                const img = visibles[index];
-                const isHeader = img?.is_header;
-                return (
-                  <div {...props} style={{ ...(props.style || {}), gridColumn: isHeader ? '1 / -1' : undefined }}>
-                    {children}
-                  </div>
-                );
-              },
-            }}
-            itemContent={index => {
+              overscan={200}
+              context={gridContext}
+              components={VIRTUOSO_GRID_COMPONENTS}
+              itemContent={index => {
               const img = visibles[index];
 
               if (img.is_header) {

@@ -225,7 +225,7 @@ def refresh_mtimes(conn: sqlite3.Connection, paths: list[str]) -> int:
     return n
 
 
-def save_analysis(conn: sqlite3.Connection, analysis: PhotoAnalysis, mtime: float):
+def save_analysis(conn: sqlite3.Connection, analysis: PhotoAnalysis, mtime: float, commit: bool = True):
     face_identities_json = _json_dumps([
         e.tolist() if isinstance(e, np.ndarray) else e
         for e in analysis.face_identities
@@ -271,7 +271,8 @@ def save_analysis(conn: sqlite3.Connection, analysis: PhotoAnalysis, mtime: floa
         _json_dumps(analysis.tonal_adjustments) if analysis.tonal_adjustments else None,
         analysis.error
     ))
-    conn.commit()
+    if commit:
+        conn.commit()
 
 def get_all_analysis(directory: str) -> list[PhotoAnalysis]:
     """Todo el análisis cacheado de un directorio, SIN comprobar mtime ni
@@ -302,3 +303,41 @@ def get_all_analysis(directory: str) -> list[PhotoAnalysis]:
         return results
     finally:
         conn.close()
+
+
+def inspect_project_db(db_path: Path, include_count: bool = False) -> dict:
+    """Inspecciona una DB de proyecto de forma segura cerrando siempre el descriptor."""
+    from contextlib import closing
+    sample_photo, directory, db_count = "", "", 0
+    try:
+        with closing(sqlite3.connect(str(db_path))) as conn:
+            row = conn.execute("SELECT path FROM photo_analysis LIMIT 1").fetchone()
+            if row and row[0]:
+                sample_photo = row[0]
+                directory = str(Path(row[0]).parent)
+            if include_count:
+                cnt = conn.execute("SELECT COUNT(*) FROM photo_analysis").fetchone()
+                db_count = cnt[0] if cnt else 0
+    except sqlite3.Error as exc:
+        logger.debug("No se pudo inspeccionar DB %s: %s", db_path.name, exc)
+    return {
+        "db_path": db_path,
+        "dir_hash": db_path.stem,
+        "directory": directory,
+        "sample_photo": sample_photo,
+        "db_count": db_count,
+    }
+
+
+def project_cache_size_mb(db_path: Path, cache_root: Path) -> float:
+    """Calcula el tamaño combinado (DB + carpeta de thumbnails) en MB."""
+    total = db_path.stat().st_size if db_path.exists() else 0
+    proj_dir = cache_root / db_path.stem
+    if proj_dir.exists():
+        for root, _, files in os.walk(proj_dir):
+            for fname in files:
+                try:
+                    total += os.path.getsize(os.path.join(root, fname))
+                except OSError:
+                    pass
+    return round(total / (1024 * 1024), 2)

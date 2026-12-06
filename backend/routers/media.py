@@ -44,11 +44,13 @@ class PresetUseRequest(BaseModel):
 @router.get("/debug/overlay")
 def get_debug_overlay(path: str):
     """Retorna la imagen con overlays de depuración dibujados en OpenCV (Fase F)."""
-    if not Path(path).exists():
-        raise HTTPException(status_code=404, detail="Archivo no encontrado")
-        
+    from services.ingester import _extract_raw_preview, _load_jpg, THUMB_AI_SIZE, RAW_EXTENSIONS, SUPPORTED_EXTENSIONS
     p = Path(path)
-    from services.ingester import _extract_raw_preview, _load_jpg, THUMB_AI_SIZE, RAW_EXTENSIONS
+    if not p.is_file():
+        raise HTTPException(status_code=404, detail="Archivo no encontrado")
+    if p.suffix.lower() not in SUPPORTED_EXTENSIONS:
+        raise HTTPException(status_code=400, detail="Extensión de imagen no soportada")
+
     from PIL import Image
     import numpy as np
     try:
@@ -58,13 +60,18 @@ def get_debug_overlay(path: str):
         img_pil = Image.fromarray(arr)
         img_pil.thumbnail(THUMB_AI_SIZE, Image.LANCZOS)
         img_rgb = np.array(img_pil)
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error cargando imagen: {e}")
-        
+
     from services.analysis_store import init_store, load_analysis
     conn = init_store(str(p.parent))
-    current_mtime = _safe_getmtime(path)
-    analysis = load_analysis(conn, path, current_mtime)
+    try:
+        current_mtime = _safe_getmtime(path)
+        analysis = load_analysis(conn, path, current_mtime)
+    finally:
+        conn.close()
     
     if not analysis:
         raise HTTPException(status_code=404, detail="El análisis no está en base de datos. Escanee la carpeta primero.")
@@ -288,8 +295,12 @@ def get_thumbnail(path: str, size: str = "ui"):
 def get_exif(path: str):
     """Fase U: datos de toma (cámara, lente, ISO, apertura, velocidad)."""
     from services.exif_info import read_exif
-    if not Path(path).exists():
+    from services.ingester import SUPPORTED_EXTENSIONS
+    p = Path(path)
+    if not p.is_file():
         raise HTTPException(status_code=404, detail="Foto no encontrada")
+    if p.suffix.lower() not in SUPPORTED_EXTENSIONS:
+        raise HTTPException(status_code=400, detail="Extensión de imagen no soportada")
     return read_exif(path)
 
 
@@ -300,9 +311,13 @@ def get_preview(path: str, con_edicion: bool = True):
     """
     from services.export_snapshot import load_snapshot
     from services.preview_render import render_preview
+    from services.ingester import SUPPORTED_EXTENSIONS
 
-    if not Path(path).exists():
+    p = Path(path)
+    if not p.is_file():
         raise HTTPException(status_code=404, detail="Foto no encontrada")
+    if p.suffix.lower() not in SUPPORTED_EXTENSIONS:
+        raise HTTPException(status_code=400, detail="Extensión de imagen no soportada")
 
     develop = crop = None
     if con_edicion:
@@ -328,42 +343,23 @@ def get_cached_projects():
         
     projects = []
     from services.thumbnail_store import CACHE_ROOT
-    
+    from services.analysis_store import inspect_project_db, project_cache_size_mb
+
     for db_path in db_dir.glob("*.db"):
         if db_path.name == "taste_examples.db":
             continue
-            
+
         mtime = db_path.stat().st_mtime
-        size = db_path.stat().st_size
-        
-        directory = ""
-        try:
-            conn = sqlite3.connect(str(db_path))
-            cursor = conn.execute("SELECT path FROM photo_analysis LIMIT 1")
-            row = cursor.fetchone()
-            if row:
-                directory = str(Path(row[0]).parent)
-            conn.close()
-        except Exception:
-            pass
-            
+        info = inspect_project_db(db_path, include_count=False)
+        directory = info["directory"]
         if not directory:
             continue
-            
-        dir_hash = db_path.stem
-        proj_cache_dir = CACHE_ROOT / dir_hash
-        if proj_cache_dir.exists():
-            for root, _, files in os.walk(proj_cache_dir):
-                for f in files:
-                    size += os.path.getsize(os.path.join(root, f))
-                    
-        size_mb = round(size / (1024 * 1024), 2)
-        
+
         projects.append({
             "directory": directory,
             "last_accessed": mtime,
-            "size_mb": size_mb,
-            "db_hash": dir_hash
+            "size_mb": project_cache_size_mb(db_path, CACHE_ROOT),
+            "db_hash": info["dir_hash"],
         })
         
     projects.sort(key=lambda p: p["last_accessed"], reverse=True)
@@ -385,31 +381,18 @@ def get_library_projects():
     projects = []
     seen_dirs = set()
 
+    from services.analysis_store import inspect_project_db, project_cache_size_mb
+
     if db_dir.exists():
         for db_path in db_dir.glob("*.db"):
             if db_path.name == "taste_examples.db":
                 continue
 
             mtime = db_path.stat().st_mtime
-            size = db_path.stat().st_size
-            directory = ""
-            sample_photo = ""
-            db_count = 0
-
-            try:
-                conn = sqlite3.connect(str(db_path))
-                cursor = conn.execute("SELECT path FROM photo_analysis LIMIT 1")
-                row = cursor.fetchone()
-                if row:
-                    sample_photo = row[0]
-                    directory = str(Path(row[0]).parent)
-                count_cur = conn.execute("SELECT COUNT(*) FROM photo_analysis")
-                count_row = count_cur.fetchone()
-                if count_row:
-                    db_count = count_row[0]
-                conn.close()
-            except Exception:
-                pass
+            info = inspect_project_db(db_path, include_count=True)
+            directory = info["directory"]
+            sample_photo = info["sample_photo"]
+            db_count = info["db_count"]
 
             if not directory or directory == "." or not os.path.isabs(directory):
                 continue
@@ -422,14 +405,8 @@ def get_library_projects():
                 continue
             seen_dirs.add(directory.lower())
 
-            dir_hash = db_path.stem
-            proj_cache_dir = CACHE_ROOT / dir_hash
-            if proj_cache_dir.exists():
-                for root, _, files in os.walk(proj_cache_dir):
-                    for f in files:
-                        size += os.path.getsize(os.path.join(root, f))
-
-            size_mb = round(size / (1024 * 1024), 2)
+            dir_hash = info["dir_hash"]
+            size_mb = project_cache_size_mb(db_path, CACHE_ROOT)
 
             if snapshot and snapshot.get("items"):
                 items = snapshot.get("items", {})
@@ -533,9 +510,9 @@ def clear_cache(request: ClearCacheRequest):
         resolved_cache_root = CACHE_ROOT.resolve()
         resolved_db = db_path.resolve()
         resolved_analysis_dir = get_analysis_dir().resolve()
-        if not str(resolved_cache).startswith(str(resolved_cache_root)):
+        if not resolved_cache.is_relative_to(resolved_cache_root):
             raise HTTPException(status_code=400, detail="Ruta de caché fuera de los límites permitidos")
-        if not str(resolved_db).startswith(str(resolved_analysis_dir)):
+        if not resolved_db.is_relative_to(resolved_analysis_dir):
             raise HTTPException(status_code=400, detail="Ruta de DB fuera de los límites permitidos")
     except HTTPException:
         raise
@@ -554,18 +531,16 @@ def clear_cache(request: ClearCacheRequest):
 
     # Si directory es "." o sin nombre, limpiar cualquier DB huérfana con rutas relativas
     if request.directory in [".", "", "relative"]:
+        from services.analysis_store import inspect_project_db
         for db_file in get_analysis_dir().glob("*.db"):
             if db_file.name == "taste_examples.db":
                 continue
-            try:
-                conn = sqlite3.connect(str(db_file))
-                cursor = conn.execute("SELECT path FROM photo_analysis LIMIT 1")
-                row = cursor.fetchone()
-                conn.close()
-                if row and str(Path(row[0]).parent) in [".", ""]:
+            info = inspect_project_db(db_file, include_count=False)
+            if info["directory"] in [".", ""] and info["sample_photo"]:
+                try:
                     os.remove(db_file)
-            except Exception:
-                pass
+                except OSError as e:
+                    logger.warning(f"No se pudo eliminar DB relativa {db_file.name}: {e}")
             
     return {"success": True}
 
@@ -631,21 +606,15 @@ def cleanup_library():
     deleted_count = 0
     test_keywords = ["test_", "prueba", "debug"]
 
+    from services.analysis_store import inspect_project_db
+
     if db_dir.exists():
         for db_path in db_dir.glob("*.db"):
             if db_path.name == "taste_examples.db":
                 continue
-            
-            directory = ""
-            try:
-                conn = sqlite3.connect(str(db_path))
-                cursor = conn.execute("SELECT path FROM photo_analysis LIMIT 1")
-                row = cursor.fetchone()
-                if row:
-                    directory = str(Path(row[0]).parent)
-                conn.close()
-            except Exception:
-                pass
+
+            info = inspect_project_db(db_path, include_count=False)
+            directory = info["directory"]
 
             norm_dir = _normalize_local_path(directory)
             is_invalid_path = not directory or directory == "." or not os.path.isabs(directory)
@@ -679,9 +648,9 @@ def cleanup_library():
                             snap_file = _snapshot_path(directory)
                             if snap_file.exists():
                                 snap_file.unlink()
-                        except Exception:
-                            pass
-                except Exception:
-                    pass
+                        except Exception as snap_err:
+                            logger.debug(f"No se pudo borrar snapshot de {directory}: {snap_err}")
+                except Exception as e:
+                    logger.warning(f"Error limpiando proyecto huérfano {db_path.name}: {e}")
                     
     return {"success": True, "deleted_count": deleted_count}

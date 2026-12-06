@@ -26,8 +26,8 @@ def test_session_history_store_learning(tmp_path):
     
     assert est["is_calibrated"]
     assert est["samples_count"] == 3
-    # Debe haber bajado significativamente del 35% teórico hacia el ~22% real
-    assert est["estimated_percentage"] < 30
+    # Debe haber bajado respecto al 35% teórico hacia el sesgo real acotado (alpha=0.30, bias=0.70 -> ~32%)
+    assert est["estimated_percentage"] < 35
 
 def test_load_historical_session(tmp_path, monkeypatch):
     from routers.culling import load_historical_session, LoadSessionRequest

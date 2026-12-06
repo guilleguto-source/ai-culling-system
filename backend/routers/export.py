@@ -100,10 +100,15 @@ def apply_edits(data: ApplyEditsRequest):
 
     # Re-sellar mtimes para mantener válido el caché
     from services.analysis_store import init_store, refresh_mtimes
+    conn = None
     try:
-        refresh_mtimes(init_store(data.directory), [r["path"] for r in rewrite])
+        conn = init_store(data.directory)
+        refresh_mtimes(conn, [r["path"] for r in rewrite])
     except Exception as e:
         logger.warning(f"No se pudo re-sellar el análisis tras aplicar edición: {e}")
+    finally:
+        if conn is not None:
+            conn.close()
 
     return {
         "success": True,

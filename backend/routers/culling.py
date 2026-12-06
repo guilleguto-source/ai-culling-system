@@ -249,13 +249,14 @@ def _sanitize_for_json(obj: Any) -> Any:
 @router.get("/results")
 def get_results():
     """Retorna los resultados completos del último job completado."""
+    from fastapi.responses import Response
     status, results, stats = job_manager.get_results()
     if status not in ("completed", "error"):
         raise HTTPException(status_code=400, detail="No hay resultados disponibles aún")
-    return {
-        "results": _sanitize_for_json(results),
-        "stats": _sanitize_for_json(stats),
-    }
+    return Response(
+        content=safe_dumps({"results": results, "stats": stats}),
+        media_type="application/json",
+    )
 
 
 
@@ -357,6 +358,7 @@ def _run_culling_pipeline(
         prefs = settings.get("selection_preferences", {})
         if selectivity:
             prefs["selectivity_target"] = selectivity
+        prefs["event_type"] = event_type
 
         if pre_edit_overrides:
             for k, v in pre_edit_overrides.items():
@@ -416,6 +418,7 @@ def _run_culling_pipeline(
         pre_edit_enabled = pre_edit_prefs.get("enabled", True)
 
         records = []
+        cached_analyses: dict[str, PhotoAnalysis] = {}
         conn = init_store(directory, extra_directories)
 
         BATCH_SIZE = 200
@@ -427,14 +430,17 @@ def _run_culling_pipeline(
             to_process = []
             
             for path, linked_raw in batch_tasks:
+                path_str = str(path)
                 current_mtime = _safe_getmtime(path)
-                ans = load_analysis(conn, str(path), current_mtime)
-                ui_path, duel_path = get_thumbnail_cache_paths(str(path))
+                ans = load_analysis(conn, path_str, current_mtime)
+                if ans:
+                    cached_analyses[path_str] = ans
+                ui_path, duel_path = get_thumbnail_cache_paths(path_str)
                 
                 # Check cache for both DB and thumbnails
                 if ans and ui_path.exists() and duel_path.exists():
                     rec = ImageRecord(
-                        path=str(path),
+                        path=path_str,
                         filename=path.name,
                         is_raw=path.suffix.lower() in RAW_EXTENSIONS,
                         linked_raw_path=linked_raw,
@@ -492,10 +498,11 @@ def _run_culling_pipeline(
         eye_session = None
         
         # Persistent ThreadPool for analysis
+        pending_commits = 0
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as analysis_pool:
             for global_idx, record in enumerate(records):
                 current_mtime = _safe_getmtime(record.path) if not record.error else 0.0
-                ans = load_analysis(conn, record.path, current_mtime)
+                ans = cached_analyses.pop(record.path, None) or load_analysis(conn, record.path, current_mtime)
                 
                 if record.error:
                     ans = PhotoAnalysis(path=record.path, index=global_idx, is_raw=record.is_raw, error=record.error)
@@ -530,7 +537,11 @@ def _run_culling_pipeline(
                         ans = PhotoAnalysis(path=record.path, index=global_idx, is_raw=record.is_raw, error=True, sharpness=0.0)
                         
                     if not ans.error:
-                        save_analysis(conn, ans, current_mtime)
+                        save_analysis(conn, ans, current_mtime, commit=False)
+                        pending_commits += 1
+                        if pending_commits >= 50:
+                            conn.commit()
+                            pending_commits = 0
                 else:
                     ans.index = global_idx
 
@@ -543,6 +554,8 @@ def _run_culling_pipeline(
                     total=total,
                     progress=30.0 + ((global_idx + 1) / max(1, total)) * 30.0,
                 )
+            if pending_commits > 0:
+                conn.commit()
 
             # === FASE 2b: REPROCESO DE DISCREPANCIAS (SCRFD-10G) ===
             use_cascade = event_preset.get("use_cascade", True)
@@ -737,6 +750,10 @@ def _run_culling_pipeline(
             logger.info(f"[VIP Culling] Tasa de sonrisa VIP baja ({vip_smile_ratio:.1%}). Modo adaptativo activo: sonrisa opcional, ojos abiertos y mirada a cámara prioritarios.")
 
         face_identities_list = [identidades.get(i, []) for i in range(len(analyses))]
+        all_face_attrs = [a.face_attrs for a in analyses]
+        all_face_sharpness = [a.face_sharpness for a in analyses]
+        all_face_bboxes = [a.face_bboxes for a in analyses]
+        all_pre_global_lum = [a.pre_global_lum for a in analyses]
         from services.elo_ranking import rank_burst_elo
         deferred_vlm_ties = []
 
@@ -746,10 +763,10 @@ def _run_culling_pipeline(
 
             candidates, motivos_gate = apply_technical_gates_explained(
                 cluster.image_indices,
-                [a.face_attrs for a in analyses],
-                [a.face_sharpness for a in analyses],
-                [a.face_bboxes for a in analyses],
-                [a.pre_global_lum for a in analyses],
+                all_face_attrs,
+                all_face_sharpness,
+                all_face_bboxes,
+                all_pre_global_lum,
                 face_identities_list=face_identities_list,
                 vip_identity_ids=vip_ids,
                 vip_smile_relaxed=vip_smile_relaxed,
@@ -911,7 +928,7 @@ def _run_culling_pipeline(
                     r = por_path.get(records[idx].path)
                     if r and r["label"] not in ("selected", "highlighted"):
                         r["label"] = "recommended"
-                        r["stars"] = ratings_map.get("recommended", {}).get("stars", 1)
+                        r["stars"] = max(2, ratings_map.get("recommended", {}).get("stars", 2))
                         r["color"] = ratings_map.get("recommended", {}).get("color", "Amarillo")
                         r["reasons"] = ["✔ Cobertura (aparece poco en la selección)"]
                         aplicadas += 1
@@ -922,6 +939,11 @@ def _run_culling_pipeline(
                     "identidades": len({i for ids in identidades.values() for i in ids}),
                     "promovidas": aplicadas,
                 })
+
+        # Erradicación estricta: asegurar que ninguna foto tenga 1 estrella
+        for r in results:
+            if r.get("stars") == 1:
+                r["stars"] = 2 if r.get("label") in ("selected", "highlighted", "recommended") else 0
 
         # FASE 5: Exportar metadatos a XMP
         from services.undo_export import capture_previous_state

@@ -22,6 +22,17 @@ class DetectedFace:
     embedding: Optional[np.ndarray] = None                    # Vector de 512 dims ArcFace
     raw_face: Optional[Any] = None                            # Objeto original de la librería
 
+    @property
+    def bbox_xywh(self) -> List[int]:
+        return self.bbox
+
+    @property
+    def bbox_xyxy(self) -> List[int]:
+        if len(self.bbox) >= 4:
+            x, y, w, h = self.bbox[:4]
+            return [x, y, x + w, y + h]
+        return self.bbox
+
 
 class FaceEngineAdapter:
     """
@@ -74,7 +85,10 @@ class FaceEngineAdapter:
             
             for f in raw_faces:
                 # Normalizar bbox a [x, y, w, h]
-                bbox = [int(v) for v in getattr(f, "bbox_xywh", [0, 0, 0, 0])]
+                raw_b = getattr(f, "bbox_xywh", None)
+                if raw_b is None:
+                    raw_b = getattr(f, "bbox", [0, 0, 0, 0])
+                bbox = [int(v) for v in raw_b]
                 conf = float(getattr(f, "confidence", 0.0))
                 
                 # Landmarks (5 puntos faciales)

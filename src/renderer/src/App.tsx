@@ -30,7 +30,6 @@ function MainApp() {
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isClientToolsOpen, setIsClientToolsOpen] = useState(false);
   const [clientToolsDir, setClientToolsDir] = useState<string>('');
-  const [, setLogs] = useState<string[]>([]);
 
   // New batch & pre-culling state
   const [preCullingFolder, setPreCullingFolder] = useState<string | null>(null);
@@ -127,13 +126,8 @@ function MainApp() {
       }
     });
 
-    const unsubLog = window.api.onBackendLog((log) => {
-      setLogs((prev) => [...prev.slice(-99), log]);
-    });
-
     return () => {
       unsubStatus();
-      unsubLog();
     };
   }, []);
 
@@ -145,7 +139,17 @@ function MainApp() {
       if (isTransitioningBatchRef.current) return;
       try {
         const state = await window.api.getJobStatus();
-        setJobState(state);
+        setJobState((prev: any) =>
+          prev &&
+          prev.job_id === state.job_id &&
+          prev.status === state.status &&
+          prev.progress === state.progress &&
+          prev.processed === state.processed &&
+          prev.total === state.total &&
+          prev.phase_text === state.phase_text
+            ? prev
+            : state
+        );
         
         // If job completed, fetch results once (guarded by ref to prevent concurrent interval ticks)
         if (state.status === 'completed' && !jobResults && !isTransitioningBatchRef.current) {

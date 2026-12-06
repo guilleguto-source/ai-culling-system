@@ -18,7 +18,6 @@ os.environ.setdefault("MKL_NUM_THREADS", "1")
 os.environ.setdefault("OPENCV_NUM_THREADS", "1")
 
 import rawpy
-import imageio.v3 as iio
 from PIL import Image, ImageOps
 import exifread
 import imagehash
@@ -141,17 +140,17 @@ def _load_jpg(path: Path) -> np.ndarray | None:
         return None
 
 
-def _make_thumbnails(arr: np.ndarray) -> tuple[bytes, bytes, np.ndarray, str]:
+def _make_thumbnails(arr: np.ndarray, keep_ai: bool = False) -> tuple[bytes, bytes, np.ndarray | None, str]:
     """
     Genera thumbnails en cascada desde mayor a menor resolución reutilizando operaciones:
     - thumb_duel: bytes WebP en alta resolución (2048x2048) para el Duelo A/B.
-    - thumb_ai: array numpy redimensionado para modelos de IA.
+    - thumb_ai: array numpy redimensionado para modelos de IA (solo si keep_ai=True).
     - thumb_ui: bytes WebP para la galería (grid, 320x240).
-    - phash_str: pHash calculado sobre la versión reducida (10x más rápido).
+    - phash_str: pHash calculado sobre la versión reducida (320x240) sin doble resize.
     """
     img = Image.fromarray(arr)
 
-    # 1. Reducir primero a tamaño Duelo / IA (1600x1600)
+    # 1. Reducir primero a tamaño Duelo / IA (2048x2048)
     img.thumbnail(THUMB_DUEL_SIZE, Image.BILINEAR)
 
     # Duelo WebP
@@ -159,17 +158,16 @@ def _make_thumbnails(arr: np.ndarray) -> tuple[bytes, bytes, np.ndarray, str]:
     img.save(buf_duel, format="WEBP", quality=80)
     thumb_duel_bytes = buf_duel.getvalue()
 
-    # IA array numpy
-    thumb_ai_arr = np.array(img)
-
-    # pHash calculado sobre imagen ya reducida
-    phash_str = _compute_phash(thumb_ai_arr)
+    thumb_ai_arr = np.array(img) if keep_ai else None
 
     # 2. Reducir a UI Grid (320x240) en cascada
     img.thumbnail(THUMB_UI_SIZE, Image.BILINEAR)
     buf_ui = io.BytesIO()
     img.save(buf_ui, format="WEBP", quality=85)
     thumb_ui_bytes = buf_ui.getvalue()
+
+    # pHash calculado directamente sobre la imagen ya reducida a 320x240
+    phash_str = _compute_phash(img)
 
     return thumb_ui_bytes, thumb_duel_bytes, thumb_ai_arr, phash_str
 
@@ -195,31 +193,40 @@ def _get_exif_metadata(path: Path) -> tuple[str, int]:
     return dt_str, iso_val
 
 
-def _compute_phash(arr: np.ndarray) -> str:
+def _compute_phash(src: np.ndarray | Image.Image) -> str:
     """Calcula el Perceptual Hash (pHash) de la imagen.
-    Usa rust_core si está disponible (más rápido, paralelo); imagehash como fallback.
+    Usa rust_core si está disponible; imagehash como fallback directo sobre PIL.
     """
+    if isinstance(src, Image.Image):
+        img = src
+    else:
+        try:
+            img = Image.fromarray(src)
+            img.thumbnail(THUMB_UI_SIZE, Image.BILINEAR)
+        except Exception:
+            return ""
+
     try:
         from services.rust_bridge import RUST_AVAILABLE
         if RUST_AVAILABLE:
             from services.rust_bridge import phash_from_bytes_py
             buf = io.BytesIO()
-            img = Image.fromarray(arr)
-            img.thumbnail(THUMB_UI_SIZE, Image.BILINEAR)
-            img.save(buf, format="JPEG", quality=85)
+            img.save(buf, format="BMP")
             h = phash_from_bytes_py(buf.getvalue())
             return format(h, "016x")
     except Exception:
         pass
     try:
-        img = Image.fromarray(arr)
-        img.thumbnail(THUMB_UI_SIZE, Image.BILINEAR)
         return str(imagehash.phash(img))
     except Exception:
         return ""
 
 
-def process_single_image(path: Path, linked_raw_path: str | None = None) -> ImageRecord:
+def process_single_image(
+    path: Path,
+    linked_raw_path: str | None = None,
+    keep_ai_in_memory: bool = False,
+) -> ImageRecord:
     """
     Procesa una única imagen: extrae el array de píxeles, genera thumbnails,
     calcula pHash y extrae metadatos EXIF.
@@ -242,7 +249,7 @@ def process_single_image(path: Path, linked_raw_path: str | None = None) -> Imag
 
     # 2. Generar thumbnails y pHash en cascada
     try:
-        t_ui, t_duel, t_ai, p_hash = _make_thumbnails(arr)
+        t_ui, t_duel, t_ai, p_hash = _make_thumbnails(arr, keep_ai=keep_ai_in_memory)
         record.thumb_ui = t_ui
         record.thumb_duel = t_duel
         record.thumb_ai = t_ai

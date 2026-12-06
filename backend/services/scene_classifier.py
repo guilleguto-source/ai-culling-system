@@ -64,7 +64,10 @@ def classify_scene(
             continue
 
         # Extraer bounding box [x, y, w, h]
-        x, y, fw, fh = face.bbox_xywh
+        raw_box = getattr(face, "bbox_xywh", None)
+        if raw_box is None:
+            raw_box = getattr(face, "bbox", [0, 0, 0, 0])
+        x, y, fw, fh = raw_box[:4]
         face_bboxes.append([int(x), int(y), int(fw), int(fh)])
         confidences.append(confidence)
         
