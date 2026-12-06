@@ -20,7 +20,7 @@ from routers.culling import _run_culling_pipeline
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="AI Culling Backend", version="2.1.0")
+app = FastAPI(title="AI Culling Backend", version="3.3.0")
 
 # S-1: CORS restringido a orígenes locales válidos
 ALLOWED_ORIGIN_REGEX = r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$"
