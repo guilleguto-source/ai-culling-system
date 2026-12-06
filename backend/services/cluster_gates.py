@@ -127,6 +127,7 @@ def apply_technical_gates_explained(
     face_identities_list: list[list[int]] | None = None,
     vip_identity_ids: set[int] | None = None,
     vip_smile_relaxed: bool = False,
+    prioritize_eyes: bool = True,
 ) -> tuple[list[int], dict[int, str]]:
     """
     Filtra los índices aplicando gates técnicos con discriminación VIP:
@@ -180,10 +181,13 @@ def apply_technical_gates_explained(
     }
 
     # --- Gate 1: ojos cerrados ---
-    # Paso 1.1: Filtrar primero por caras VIP (protagonistas)
+    # Paso 1.1: Filtrar primero por caras VIP (protagonistas).
+    # Cuando prioritize_eyes=False (ej. kids_party / night_party), no penalizar
+    # ojos entrecerrados por risa/sonrisa amplia del protagonista.
     vip_open_eyes = [
         i for i in survivors
-        if not (metrics[i]["vip_min_ear"] < EAR_CLOSED or metrics[i]["vip_max_blink"] > BLINK_CLOSED)
+        if (not prioritize_eyes and metrics[i]["vip_any_smiling"])
+        or not (metrics[i]["vip_min_ear"] < EAR_CLOSED or metrics[i]["vip_max_blink"] > BLINK_CLOSED)
     ]
     if vip_open_eyes and len(vip_open_eyes) < len(survivors):
         dropped = set(survivors) - set(vip_open_eyes)

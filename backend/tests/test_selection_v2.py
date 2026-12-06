@@ -166,3 +166,78 @@ def test_trim_excess_to_target():
 
     assert res_map["IMG_0000.jpg"]["label"] in ("selected", "highlighted")
     assert res_map["IMG_0004.jpg"]["label"] in ("selected", "highlighted")
+
+
+def test_kids_party_burst_no_fragmentation_on_face_count_jitter():
+    """En matinés/bautizos, variación de ±1 cara en ráfaga rápida (<=1.5s) no debe romper el cluster."""
+    from services.clustering import cluster_images
+
+    phashes = ["ffffffffffffffff"] * 6
+    times = [
+        "2026:12:06 14:00:00",
+        "2026:12:06 14:00:00",
+        "2026:12:06 14:00:01",
+        "2026:12:06 14:00:01",
+        "2026:12:06 14:00:02",
+        "2026:12:06 14:00:02",
+    ]
+    scenes = ["portrait"] * 6
+    face_counts = [2, 3, 2, 3, 2, 3]
+
+    clusters = cluster_images(
+        phashes=phashes,
+        exif_datetimes=times,
+        scene_types=scenes,
+        epsilon_hash=18,
+        face_counts=face_counts,
+    )
+    assert len(clusters) == 1
+    assert len(clusters[0].image_indices) == 6
+
+
+def test_matinee_and_baptism_one_per_burst_and_quota_cap():
+    """Matinés y bautizos eligen 1 foto por ráfaga (misma orientación) y respetan 25-30% (few) / 35-40% (standard)."""
+    n_total = 100
+    records = [_make_rec(i) for i in range(n_total)]
+    analyses = [_make_analysis(i, aesthetic=0.4 + (i % 10) * 0.05) for i in range(n_total)]
+
+    # 50 clusters de 2 fotos (50% inicial si se queda 1 por ráfaga -> debe recortar a <=30 en few y <=40 en standard)
+    clusters = [
+        ImageCluster(c, "portrait", [2 * c, 2 * c + 1], representative_index=2 * c)
+        for c in range(50)
+    ]
+    scores = {i: 0.40 + (i / n_total) * 0.55 for i in range(n_total)}
+
+    for ev_type in ("kids_party", "baptism"):
+        # few -> techo 30% (25% + 5%)
+        res_few, _, sel_few, _ = apply_decision_logic(
+            records=records,
+            analyses=analyses,
+            clusters=clusters,
+            rep_scores=scores,
+            all_scores=scores,
+            trash_flags=[False] * n_total,
+            prefs={"event_type": ev_type, "selectivity_target": "few"},
+            settings=SETTINGS,
+            develop_by_idx={},
+        )
+        assert len(sel_few) <= 30, f"{ev_type} few excedió 30%: {len(sel_few)}"
+        by_c = {}
+        for r in res_few:
+            if r["label"] in ("selected", "highlighted"):
+                by_c[r["cluster_id"]] = by_c.get(r["cluster_id"], 0) + 1
+        assert all(cnt <= 1 for cnt in by_c.values())
+
+        # standard -> techo 40% (35% + 5%)
+        _, _, sel_std, _ = apply_decision_logic(
+            records=records,
+            analyses=analyses,
+            clusters=clusters,
+            rep_scores=scores,
+            all_scores=scores,
+            trash_flags=[False] * n_total,
+            prefs={"event_type": ev_type, "selectivity_target": "standard"},
+            settings=SETTINGS,
+            develop_by_idx={},
+        )
+        assert len(sel_std) <= 40, f"{ev_type} standard excedió 40%: {len(sel_std)}"

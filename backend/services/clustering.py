@@ -95,13 +95,15 @@ def cluster_images(
     valid_ts = sorted([t for t in timestamps if t > 0])
     if len(valid_ts) > 10:
         dts = np.diff(valid_ts)
-        median_dt = float(np.median(dts[dts < 60.0])) # ignorar saltos > 1 min
-        if median_dt < 1.5:
-            max_time_gap_seconds = min(max_time_gap_seconds, 2.0)
-            epsilon_hash = min(epsilon_hash, 10)
-        elif median_dt > 4.0:
-            max_time_gap_seconds = max(max_time_gap_seconds, 6.0)
-            epsilon_hash = max(epsilon_hash, 14)
+        short_dts = dts[dts < 60.0]
+        if len(short_dts) > 0:
+            median_dt = float(np.median(short_dts))
+            if median_dt < 1.5:
+                # Ajustar solo ventana temporal sin aplastar epsilon_hash elegido por selectividad
+                max_time_gap_seconds = min(max_time_gap_seconds, 2.5)
+            elif median_dt > 4.0:
+                max_time_gap_seconds = max(max_time_gap_seconds, 6.0)
+                epsilon_hash = max(epsilon_hash, 14)
     # --------------------------
 
     # Estructura Union-Find con compresión de caminos
@@ -144,24 +146,27 @@ def cluster_images(
                 if dt > max_dt_allowed:
                     break
                 h_dist = int(np.sum(h_i != hash_bits[j]))
-                
-                # Si una foto tiene 1 persona y otra tiene 2 (o diferente número de caras),
-                # no son duplicadas de ráfaga
-                if face_counts is not None:
-                    fc_i = face_counts[i]
-                    fc_j = face_counts[j]
-                    if fc_i != fc_j and (fc_i > 0 or fc_j > 0):
-                        continue
 
-                # Si las fotos tienen el mismo Burst ID (y no es None), forzamos la unión
+                # 1. Si la cámara marcó el mismo Burst ID nativo, unir directamente
                 b_i = burst_ids[i]
                 b_j = burst_ids[j]
                 if b_i is not None and b_i == b_j:
                     union(i, j)
                     continue
 
-                # Si las fotos fueron tomadas con <= 1.5s de diferencia, es la misma ráfaga
-                # incluso si el pHash cambia drásticamente por cambio de orientación (Horizontal vs Vertical).
+                # 2. Separar por conteo de caras solo si cambia retrato vs detalle (0 vs >0),
+                # retrato individual vs pareja/grupo (1 vs >=2), o si en grupos cambia en >=2 caras.
+                # Evita fragmentar ráfagas de grupos/niños cuando alguien gira o cruza al fondo (±1 cara).
+                if face_counts is not None:
+                    fc_i = face_counts[i]
+                    fc_j = face_counts[j]
+                    if (fc_i == 0) != (fc_j == 0) or (fc_i == 1) != (fc_j == 1):
+                        continue
+                    if abs(fc_i - fc_j) >= 2:
+                        continue
+
+                # 3. Si las fotos fueron tomadas con <= 1.5s de diferencia, es la misma ráfaga
+                # incluso si el pHash cambia por movimiento rápido u orientación (H vs V).
                 if dt <= 1.5:
                     union(i, j)
                 else:

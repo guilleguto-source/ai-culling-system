@@ -770,6 +770,7 @@ def _run_culling_pipeline(
                 face_identities_list=face_identities_list,
                 vip_identity_ids=vip_ids,
                 vip_smile_relaxed=vip_smile_relaxed,
+                prioritize_eyes=event_preset.get("prioritize_eyes", True),
             )
             gate_reasons.update(motivos_gate)
 
@@ -915,15 +916,19 @@ def _run_culling_pipeline(
                 promovidas = photos_for_group_coverage(
                     identidades, set(final_selected), all_scores)
                 por_path = {r["path"]: r for r in results}
-                target_frac = {"few": 0.30, "standard": 0.40, "more": 0.50}.get(prefs.get("selectivity_target", "standard"), 0.40)
+                target_frac = {"few": 0.25, "standard": 0.35, "more": 0.50}.get(prefs.get("selectivity_target", "standard"), 0.35)
                 max_count = int(round(len(records) * (target_frac + 0.05)))
+                max_cov_extra = max(1, int(round(len(records) * 0.05)))
                 
-                # Contamos cuántas hay elegidas actualmente (ignorando las vinculadas en crudo añadidas al final de decision)
                 current_selected = len(final_selected)
                 aplicadas = 0
                 
-                for idx in promovidas:
+                for idx in sorted(promovidas, key=lambda i: all_scores.get(i, 0.0), reverse=True):
                     if idx >= len(records):
+                        continue
+                    if aplicadas >= max_cov_extra or current_selected >= max_count:
+                        break
+                    if trash_flags[idx] or (idx < len(analyses) and analyses[idx].closed_eyes_count > 0):
                         continue
                     r = por_path.get(records[idx].path)
                     if r and r["label"] not in ("selected", "highlighted"):
@@ -932,8 +937,7 @@ def _run_culling_pipeline(
                         r["color"] = ratings_map.get("recommended", {}).get("color", "Amarillo")
                         r["reasons"] = ["✔ Cobertura (aparece poco en la selección)"]
                         aplicadas += 1
-                        # Al ser "recomendada" no cuenta contra el techo máximo de "Elegidas"
-                        # current_selected += 1
+                        current_selected += 1
                         
                 job_manager.set_stat("person_coverage", {
                     "identidades": len({i for ids in identidades.values() for i in ids}),

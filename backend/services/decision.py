@@ -144,15 +144,16 @@ def trim_excess_to_target(
         return final_selected_set, set()
 
     cuota_target = int(round(n_total * target_frac))
-    max_allowed = int(round(cuota_target * (1.0 + tolerance)))
+    # Tolerancia aditiva (+5 puntos porcentuales): few=25-30%, standard=35-40%, more=50-55%
+    max_allowed = int(round(n_total * (target_frac + tolerance)))
 
     if len(final_selected_set) <= max_allowed:
         return final_selected_set, set()
 
-    excess = len(final_selected_set) - cuota_target
+    excess = len(final_selected_set) - max_allowed
     logger.info(
         f"[Trim] Exceso detectado: {len(final_selected_set)} seleccionadas > {max_allowed} "
-        f"(target {cuota_target}, tolerancia +{tolerance*100:.0f}%). Buscando hasta {excess} alternativas."
+        f"(rango {target_frac*100:.0f}%-{(target_frac+tolerance)*100:.0f}%). Buscando hasta {excess} alternativas."
     )
 
     vip_set = vip_photo_indices or set()
@@ -160,10 +161,9 @@ def trim_excess_to_target(
     cov_set = coverage_promoted or set()
     singleton_set = {c.image_indices[0] for c in clusters if len(c.image_indices) == 1}
 
-    protected = vip_set | high_set | cov_set | singleton_set
+    protected_pass1 = vip_set | high_set | cov_set | singleton_set
 
-    # Candidatas: en clusters con más fotos que el mínimo requerido,
-    # se protegen las mejores min_keep fotos y solo el resto pueden ser candidatas.
+    # Pasada 1: degradar fotos secundarias en ráfagas con múltiples selecciones
     candidates: list[int] = []
     for cluster in clusters:
         in_cluster_sel = [i for i in cluster.image_indices if i in final_selected_set]
@@ -171,10 +171,9 @@ def trim_excess_to_target(
         if len(in_cluster_sel) > min_keep:
             sel_sorted = sorted(in_cluster_sel, key=lambda i: scores.get(i, 0.0), reverse=True)
             for i in sel_sorted[min_keep:]:
-                if i not in protected:
+                if i not in protected_pass1:
                     candidates.append(i)
 
-    # Ordenar candidatas de menor a mayor score (peores primero)
     candidates.sort(key=lambda i: scores.get(i, 0.0))
 
     demoted_to_alternative: set[int] = set()
@@ -184,9 +183,23 @@ def trim_excess_to_target(
         if excess <= 0:
             break
 
+    # Pasada 2 (solo eventos no-boda con min_survivors_per_cluster <= 1):
+    # Si tras quitar secundarias aún se supera max_allowed (p. ej. exceso de clusters/singletons),
+    # degradar los representantes no-VIP / no-highlight / no-cobertura de menor score global.
+    if excess > 0 and min_survivors_per_cluster <= 1:
+        protected_pass2 = vip_set | high_set | cov_set
+        remaining_sel = final_selected_set - demoted_to_alternative
+        pass2_candidates = [i for i in remaining_sel if i not in protected_pass2]
+        pass2_candidates.sort(key=lambda i: scores.get(i, 0.0))
+        for cand in pass2_candidates:
+            demoted_to_alternative.add(cand)
+            excess -= 1
+            if excess <= 0:
+                break
+
     logger.info(
-        f"[Trim] Se degradaron {len(demoted_to_alternative)} fotos de ráfaga a alternativa (0★). "
-        f"Selección final ajustada: {len(final_selected_set - demoted_to_alternative)} fotos."
+        f"[Trim] Se degradaron {len(demoted_to_alternative)} fotos a alternativa (0★). "
+        f"Selección final ajustada: {len(final_selected_set - demoted_to_alternative)} fotos (techo {max_allowed})."
     )
 
     return final_selected_set - demoted_to_alternative, demoted_to_alternative
@@ -262,7 +275,13 @@ def apply_decision_logic(
         scale = max(0.7, min(1.4, global_median / ch_median))
         return raw_score * scale
 
-    is_wedding = (prefs.get("event_type") == "wedding")
+    from services.uniface_config import get_event_preset
+    event_type = prefs.get("event_type", "")
+    is_wedding = (event_type == "wedding")
+    event_preset = get_event_preset(event_type) if event_type else {}
+    min_burst_survivors = event_preset.get("min_burst_survivors", 2 if is_wedding else 1)
+    max_burst_survivors = event_preset.get("max_burst_survivors", 3 if is_wedding else 2)
+    allow_opp_orientation = event_preset.get("allow_opposite_orientation", True)
     primary_reps = []
     secondary_reps = []
 
@@ -275,7 +294,7 @@ def apply_decision_logic(
         if rep not in valid_in_cluster:
             rep = max(valid_in_cluster, key=lambda i: _get_norm_score(i))
 
-        # ★ Supervivencia Obligatoria: el mejor de cada cluster SIEMPRE entra
+        # ★ Supervivencia Obligatoria: el mejor de cada cluster entra inicialmente
         primary_reps.append(rep)
 
         if is_wedding:
@@ -301,7 +320,7 @@ def apply_decision_logic(
 
                 # Tercera foto si el cluster tiene al menos 3 y la 3ra cumple calidad mínima
                 third_candidates = [i for i in remaining if i != second_pick]
-                if third_candidates:
+                if third_candidates and max_burst_survivors >= 3:
                     third_pick = max(third_candidates, key=lambda i: _get_norm_score(i))
                     is_exact_dup = (
                         (exact_duplicates and third_pick in exact_duplicates) or
@@ -310,22 +329,15 @@ def apply_decision_logic(
                     )
                     if not is_exact_dup and _get_norm_score(third_pick) >= threshold * 0.85:
                         secondary_reps.append(third_pick)
-        else:
-            # Orientación alternativa dentro del mismo cluster (horizontal/vertical)
+        elif max_burst_survivors >= 2 and allow_opp_orientation:
+            # Eventos no-boda (matinés, bautizos, etc.): 1 foto por ráfaga;
+            # 2ª solo si cambia orientación (H/V) y supera calidad alta (nunca 3).
             rep_is_horiz = _is_horizontal(rep)
             opp_orientation = [i for i in valid_in_cluster if i != rep and _is_horizontal(i) != rep_is_horiz]
             if opp_orientation:
                 best_opp = max(opp_orientation, key=lambda i: _get_norm_score(i))
-                if _get_norm_score(best_opp) >= threshold:
+                if _get_norm_score(best_opp) >= threshold * 1.10:
                     secondary_reps.append(best_opp)
-
-            # En modo indulgente ("more"), permitir variación adicional con alta calidad
-            if level == "more":
-                same_orientation = [i for i in valid_in_cluster if i != rep and _is_horizontal(i) == rep_is_horiz]
-                if same_orientation:
-                    best_same = max(same_orientation, key=lambda i: _get_norm_score(i))
-                    if _get_norm_score(best_same) >= threshold * 1.15:
-                        secondary_reps.append(best_same)
 
     final_selected_set = set(primary_reps) | set(secondary_reps)
 
@@ -350,7 +362,7 @@ def apply_decision_logic(
         coverage_promoted=None,
         target_frac=target_frac,
         tolerance=0.05,
-        min_survivors_per_cluster=2 if is_wedding else 1,
+        min_survivors_per_cluster=min_burst_survivors,
     )
 
     demoted = set(i for c in clusters for i in c.image_indices if _selectable(i) and i not in final_selected_set and i not in alternatives_set)

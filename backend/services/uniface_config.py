@@ -16,7 +16,8 @@ EVENT_PRESETS: Dict[str, Dict[str, Any]] = {
         "safety_cap": 0.35,
         "default_selectivity": "standard",
         "min_burst_survivors": 2,
-        "max_burst_survivors": 3
+        "max_burst_survivors": 3,
+        "allow_opposite_orientation": True,
     },
     "kids_party": {
         "label": "🎂 Fiesta Infantil / Cumpleaños",
@@ -27,7 +28,10 @@ EVENT_PRESETS: Dict[str, Dict[str, Any]] = {
         "prioritize_eyes": False,  # Más tolerante a ráfagas rápidas y sonrisas
         "coverture_strict": False,
         "safety_cap": 0.25,
-        "default_selectivity": "standard"
+        "default_selectivity": "standard",
+        "min_burst_survivors": 1,
+        "max_burst_survivors": 2,
+        "allow_opposite_orientation": True,
     },
     "baptism": {
         "label": "🕊️ Bautizo / Comunión",
@@ -38,7 +42,10 @@ EVENT_PRESETS: Dict[str, Dict[str, Any]] = {
         "prioritize_eyes": True,
         "coverture_strict": True,
         "safety_cap": 0.30,
-        "default_selectivity": "standard"
+        "default_selectivity": "standard",
+        "min_burst_survivors": 1,
+        "max_burst_survivors": 2,
+        "allow_opposite_orientation": True,
     },
     "baby_shower": {
         "label": "🍼 Baby Shower / Gender Reveal",
@@ -49,7 +56,10 @@ EVENT_PRESETS: Dict[str, Dict[str, Any]] = {
         "prioritize_eyes": True,
         "coverture_strict": False,
         "safety_cap": 0.25,
-        "default_selectivity": "standard"
+        "default_selectivity": "standard",
+        "min_burst_survivors": 1,
+        "max_burst_survivors": 2,
+        "allow_opposite_orientation": True,
     },
     "family_outdoor": {
         "label": "🌳 Familiar al Aire Libre",
@@ -60,7 +70,10 @@ EVENT_PRESETS: Dict[str, Dict[str, Any]] = {
         "prioritize_eyes": True,
         "coverture_strict": True,
         "safety_cap": 0.30,
-        "default_selectivity": "standard"
+        "default_selectivity": "standard",
+        "min_burst_survivors": 1,
+        "max_burst_survivors": 2,
+        "allow_opposite_orientation": True,
     },
     "night_party": {
         "label": "🌙 Fiesta Nocturna / Evento de Noche",
@@ -71,7 +84,10 @@ EVENT_PRESETS: Dict[str, Dict[str, Any]] = {
         "prioritize_eyes": False,
         "coverture_strict": False,
         "safety_cap": 0.25,
-        "default_selectivity": "more"
+        "default_selectivity": "more",
+        "min_burst_survivors": 1,
+        "max_burst_survivors": 2,
+        "allow_opposite_orientation": True,
     },
     "corporate": {
         "label": "💼 Corporativo / Conferencia",
@@ -82,7 +98,10 @@ EVENT_PRESETS: Dict[str, Dict[str, Any]] = {
         "prioritize_eyes": True,
         "coverture_strict": False,
         "safety_cap": 0.20,
-        "default_selectivity": "few"
+        "default_selectivity": "few",
+        "min_burst_survivors": 1,
+        "max_burst_survivors": 1,
+        "allow_opposite_orientation": False,
     },
     "studio": {
         "label": "📸 Estudio / Retrato",
@@ -93,7 +112,10 @@ EVENT_PRESETS: Dict[str, Dict[str, Any]] = {
         "prioritize_eyes": True,
         "coverture_strict": True,
         "safety_cap": 0.50,
-        "default_selectivity": "few"
+        "default_selectivity": "few",
+        "min_burst_survivors": 1,
+        "max_burst_survivors": 1,
+        "allow_opposite_orientation": False,
     }
 }
 
